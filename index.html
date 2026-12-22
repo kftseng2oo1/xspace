@@ -260,40 +260,57 @@ function simulate(P) {
 // ===== 親手夾取：玩家控制油門與傾斜，2D 剛體近似 =====
 var HC = 56, GF = 6.1e6, GD = 275000;
 // lv 0 入門：自動油門，只管左右；1 普通：油門自己控，左右推多少就飛多快；2 真實：直接控制傾斜，有側風
-function newCatch(lv) {
+function newCatch(lv, ship) {
+  if (ship) return newDeck(lv);
   var s = lv === 2 ? (Math.random() < 0.5 ? -1 : 1) : 0, F = [90000, 75000, 46000][lv], y = [400, 480, 700][lv];
-  return { lv: lv, hard: lv === 2, x: [60, 70, 110 + 50 * Math.random()][lv], y: y, vx: 0, vy: [-26, -48, -74][lv], th: 0, m: F, m0: F, thr: 0.6, tt: 0, t: 0, wind: s * (5 + 5 * Math.random()), w: 0, cls: 0, over: '', lim: lv === 2 ? { x: 3.5, vy: 4, vx: 2, th: 0.09 } : { x: 5.5, vy: 7, vx: 3.5, th: 0.16 } };
+  return { kind: 'catch', hc: HC, F: GF, D: GD, isp: 340, tmin: 0.3, al: [3.6, 3.6, 2.3][lv], bad: false, lv: lv, hard: lv === 2, x: [60, 70, 110 + 50 * Math.random()][lv], y: y, vx: 0, vy: [-26, -48, -74][lv], th: 0, m: F, m0: F, thr: 0.6, tt: 0, t: 0, wind: s * (5 + 5 * Math.random()), w: 0, cls: 0, over: '', lim: lv === 2 ? { x: 3.5, vy: 4, vx: 2, th: 0.09 } : { x: 5.5, vy: 7, vx: 3.5, th: 0.16 } };
 }
-function sugV(g) { var dh = g.y - HC; dh = Math.max(0, dh); return Math.min(Math.sqrt([4, 7, 8][g.lv] * dh) + 1, 0.5 * dh + 1.3); }
+// 海上平台：甲板為原點。真實難度最低推力仍大於重量，無法懸停
+function newDeck(lv) {
+  var s = Math.random() < 0.5 ? -1 : 1, F = [9500, 8000, 4600][lv], w = Math.random() < 0.5 ? -1 : 1;
+  return { kind: 'ship', hc: 0, F: 845e3, D: 25600, isp: 300, tmin: [0.2, 0.2, 0.4][lv], al: [7, 7, 9][lv], bad: false, amp: [0, 0.6, 1.3][lv], lv: lv, hard: lv === 2, x: s * [60, 85, 70 + 40 * Math.random()][lv], y: [320, 420, 700][lv], vx: 0, vy: [-26, -45, -80][lv], th: 0, m: F, m0: F, thr: 0.5, tt: 0, t: 0, wind: lv === 2 ? w * (5 + 5 * Math.random()) : 0, w: 0, cls: 0, leg: 0, over: '', lim: { x: 33, vy: [8, 7.5, 6][lv], vx: [4, 3.5, 3][lv], th: [0.2, 0.16, 0.11][lv] } };
+}
+function sugV(g) { var dh = g.y - g.hc; dh = Math.max(0, dh); if (g.kind === 'ship' && g.lv === 2) return Math.sqrt(10.5 * dh) + 1.5; return Math.min(Math.sqrt([4, 7, 8][g.lv] * dh) + 1, 0.5 * dh + 1.3); }
 function goalV(g) { // 建議下降速度；還沒對準時先停在機械臂上方等
-  var dh = g.y - HC, v = sugV(g); if (Math.abs(g.x) > g.lim.x * 0.65 || Math.abs(g.vx) > g.lim.vx * 0.6) v = Math.min(v, Math.max(-2, (dh - 26) * 0.35)); return v;
+  var dh = g.y - g.hc, v = sugV(g); if (!(g.kind === 'ship' && g.lv === 2) && (Math.abs(g.x) > g.al || Math.abs(g.vx) > g.lim.vx * 0.6)) v = Math.min(v, Math.max(-2, (dh - 26) * 0.35)); return v;
 }
-function thrFor(g, v) { return Math.max(0.3, Math.min(1, (G0 + (-v - g.vy) * 1.2) * (GD + g.m) / GF / Math.max(0.9, Math.cos(g.th)))); }
+function thrFor(g, v) { var ff = g.kind === 'ship' && g.lv === 2 && -g.vy > 4 ? 5.25 * Math.min(1, -g.vy / Math.max(4, v)) : 0, q = (G0 + ff + (-v - g.vy) * 1.2) * (g.D + g.m) / g.F / Math.max(0.9, Math.cos(g.th)); if (g.kind === 'ship' && g.lv === 2 && q < 0.3) return 0; return Math.max(g.tmin, Math.min(1, q)); }
 function autoThr(g) { return thrFor(g, goalV(g)); }
 var VUP = 0.2, VMX = [45, 65]; // 上下推桿：0.2 以上為上升，往下越多降得越快
 function vOfY(lv, y) { return y < VUP ? -5 * (VUP - y) / VUP : VMX[lv] * Math.pow((y - VUP) / (1 - VUP), 1.6); }
 function yOfV(lv, v) { return v < 0 ? VUP + v / 5 * VUP : VUP + (1 - VUP) * Math.pow(Math.min(1, v / VMX[lv]), 1 / 1.6); }
 function vxTilt(g, want) { var a = Math.max(-2.4, Math.min(2.4, (want - g.vx) * 0.75)); return Math.max(-0.24, Math.min(0.24, Math.atan2(a, 10))); }
 function wantN(g) { // 建議的左右推桿位置 -1..1
-  if (g.lv < 2) return Math.max(-1, Math.min(1, Math.max(-12, Math.min(12, -g.x * 0.22)) / 13)); var ax = Math.max(-2.2, Math.min(2.2, -g.x * 0.06 - g.vx * 0.42)), q = Math.max(-0.26, Math.min(0.26, Math.atan2(ax, 10))) / 0.26; return Math.sign(q) * Math.pow(Math.abs(q), 1 / 1.3);
+  if (g.lv < 2) return Math.max(-1, Math.min(1, Math.max(-12, Math.min(12, -g.x * 0.22)) / 13)); var sh = g.kind === 'ship', lm = sh ? 3.2 : 2.2, ax = sh ? (g.y < 60 && Math.abs(g.x) < 22 ? -g.vx * 0.6 : -g.x * 0.085 - g.vx * 0.55) : -g.x * 0.06 - g.vx * 0.42; ax = Math.max(-lm, Math.min(lm, ax)); var q = Math.max(-0.26, Math.min(0.26, Math.atan2(ax, 10))) / 0.26; return Math.sign(q) * Math.pow(Math.abs(q), 1 / 1.3);
 }
-function steer(g, n) { var u = n * 13; if (g.lv < 2) { u = Math.max(u, -(g.x + 2) * (g.lv ? 0.36 : 0.3)); if (g.x > 110) u = Math.min(u, 0); var dh = g.y - HC; if (Math.abs(g.x) < 8 && dh < 35) { var k = 0.75 * (1 - Math.max(0, dh) / 45); u = u * (1 - k) - g.x * 0.5 * k; } } /* 進入機械臂範圍時自動微調置中 */ g.tt = g.lv < 2 ? vxTilt(g, u) : Math.sign(n) * Math.pow(Math.abs(n), 1.3) * 0.26; }
+function steer(g, n) { var u = n * 13; if (g.lv < 2) { if (g.kind === 'catch') u = Math.max(u, -(g.x + 2) * (g.lv ? 0.36 : 0.3)); if (Math.abs(g.x) > 120) u = g.x > 0 ? Math.min(u, 0) : Math.max(u, 0); var dh = g.y - g.hc; if (Math.abs(g.x) < 8 && dh < 35 && (g.kind === 'catch' || !g.lv)) { var k = 0.75 * (1 - Math.max(0, dh) / 45); u = u * (1 - k) - g.x * 0.5 * k; } } /* 進入機械臂範圍時自動微調置中 */ g.tt = g.lv < 2 ? vxTilt(g, u) : Math.sign(n) * Math.pow(Math.abs(n), 1.3) * 0.26; }
 function climb(g, y, held) { // 入門：放手自動、按住也不會超過安全速度；普通：完全照推桿
   g.thr = thrFor(g, g.lv ? vOfY(1, y) : held ? Math.min(vOfY(0, y), goalV(g) + 1) : goalV(g));
 }
 function stepCatch(g, dt) {
-  if (g.over) { g.ot += dt; if (g.over === 'under' && !g.hit) { g.on = false; g.vy -= G0 * dt; g.y += g.vy * dt; g.x += g.vx * dt; if (g.y <= 0) { g.y = 0; g.hit = g.ot; } } if (g.over === 'ok') { g.x += (0 - g.x) * dt * 1.5; g.y += (HC - g.y) * dt * 2; g.th += (0 - g.th) * dt * 2; g.cls = Math.min(1, g.cls + dt * 2); g.thr = 0; } return; }
+  if (g.kind === 'ship') { g.bt = (g.bt || 0) + dt; g.dv = g.amp * (0.7 * Math.cos(g.bt * 0.7) + 0.39 * Math.cos(g.bt * 1.3 + 1)); g.hc = g.amp * (Math.sin(g.bt * 0.7) + 0.3 * Math.sin(g.bt * 1.3 + 1)); }
+  if (g.kind === 'ship' && g.over) { g.ot += dt; g.thr = 0; if (g.over === 'ok') { g.y = g.hc; g.th += (0 - g.th) * dt * 3; } return; }
+  if (g.over) { g.ot += dt; if (g.over === 'under' && !g.hit) { g.on = false; g.vy -= G0 * dt; g.y += g.vy * dt; g.x += g.vx * dt; if (g.y <= 0) { g.y = 0; g.hit = g.ot; } } if (g.over === 'ok') { g.x += (0 - g.x) * dt * 1.5; g.y += (g.hc - g.y) * dt * 2; g.th += (0 - g.th) * dt * 2; g.cls = Math.min(1, g.cls + dt * 2); g.thr = 0; } return; }
   g.t += dt; g.w = g.hard ? g.wind * (1 + 0.5 * Math.sin(g.t * 0.9) + 0.3 * Math.sin(g.t * 2.3)) : 0;
-  var on = g.m > 0 && g.thr > 0, F = on ? GF * g.thr : 0, M = GD + g.m; g.on = on;
+  var on = g.m > 0 && g.thr > 0, F = on ? g.F * g.thr : 0, M = g.D + g.m; g.on = on;
   var dth = g.tt - g.th; g.th += Math.max(-0.3, Math.min(0.3, dth * 3)) * dt;
   g.vx += (F / M * Math.sin(g.th) - 0.012 * (g.vx - g.w)) * dt; g.vy += (F / M * Math.cos(g.th) - G0 + 0.00035 * g.vy * g.vy * (g.vy < 0 ? 1 : -1)) * dt;
-  g.x += g.vx * dt; g.y += g.vy * dt; g.m = Math.max(0, g.m - F / 340 / G0 * dt);
-  var dh = g.y - HC, near = Math.abs(g.x) < 7 && dh < 16 && dh > -8 ? 1 - Math.max(0, dh) / 16 : 0; g.cls += (near * 0.85 - g.cls) * Math.min(1, dt * 3);
+  g.x += g.vx * dt; g.y += g.vy * dt; g.m = Math.max(0, g.m - F / g.isp / G0 * dt);
+  if (g.kind === 'ship') {
+    var hd = g.y - g.hc, ax = Math.abs(g.x), L = g.lim, dv = Math.abs(g.vy - g.dv); g.leg = Math.min(1, Math.max(g.leg, 1 - (hd - 45) / 45));
+    var fail = function (k) { g.over = k; g.ot = 0; g.bad = true; };
+    if (ax < 46 && hd <= 0 && hd > -6) {
+      g.f = { x: g.x, vx: g.vx, vy: dv, th: g.th, m: g.m }; if (ax > L.x) fail('edge'); else if (dv > L.vy) fail('hard'); else if (Math.abs(g.th) > L.th || Math.abs(g.vx) > L.vx) fail('tip');
+      else { g.score = Math.round(40 + 60 * (1 - 0.4 * Math.min(1, ax / 20) - 0.3 * Math.max(0, dv - 0.8) / L.vy - 0.15 * Math.abs(g.vx) / L.vx - 0.15 * Math.abs(g.th) / L.th)); g.over = 'ok'; g.ot = 0; g.vx = g.vy = 0; }
+    } else if (g.y <= -8) { g.y = -8; fail('sea'); } else if (g.y > 1150 || ax > 900) fail('lost');
+    return;
+  }
+  var dh = g.y - g.hc, near = Math.abs(g.x) < 7 && dh < 16 && dh > -8 ? 1 - Math.max(0, dh) / 16 : 0; g.cls += (near * 0.85 - g.cls) * Math.min(1, dt * 3);
   if (Math.abs(dh) < 2 && Math.abs(g.x) < g.lim.x && Math.abs(g.vx) < g.lim.vx && Math.abs(g.vy) < g.lim.vy && Math.abs(g.th) < g.lim.th) {
     var L = g.lim; g.score = Math.round(40 + 60 * (1 - 0.3 * Math.abs(g.x) / L.x - 0.3 * Math.max(0, Math.abs(g.vy) - 0.5) / L.vy - 0.2 * Math.abs(g.vx) / L.vx - 0.2 * Math.abs(g.th) / L.th)); g.over = 'ok'; g.ot = 0; g.f = { x: g.x, vx: g.vx, vy: g.vy, th: g.th, m: g.m }; g.vx = g.vy = 0; return;
   }
   var tx = g.x + Math.sin(g.th) * 70;
-  if (dh < (g.lv === 2 ? -4 : -7)) { g.over = 'under'; g.ot = 0; } else if (g.y < 146 && Math.min(g.x, tx) < -9 && g.x > -32) { g.over = 'tower'; g.ot = 0; } else if (g.y <= 0) { g.y = 0; g.over = 'ground'; g.ot = 0; } else if (g.y > 1150 || Math.abs(g.x) > 900) { g.over = 'lost'; g.ot = 0; }
+  if (dh < (g.lv === 2 ? -4 : -7)) { g.over = 'under'; g.ot = 0; } else if (g.y < 146 && Math.min(g.x, tx) < -9 && g.x > -32) { g.over = 'tower'; g.ot = 0; g.bad = true; } else if (g.y <= 0) { g.y = 0; g.over = 'ground'; g.ot = 0; g.bad = true; } else if (g.y > 1150 || Math.abs(g.x) > 900) { g.over = 'lost'; g.ot = 0; }
 }
 
 </script>
@@ -387,7 +404,7 @@ function hud() {
   var a = Math.abs(T), e = curEv(), k = e ? e.k : 'count';
   $('clock').textContent = T >= M.ret ? (function (q) { return 'T+' + two(q / 3600) + ':' + two(q / 60 % 60) + ':' + two(q % 60); })(81129 + T - M.catch2) : inNet(T) ? '第 ' + Math.round((T - M.net) * .8) + ' 天' : (T < 0 ? 'T−' : 'T+') + two((T < 0 ? Math.ceil(a) : a) / 60) + ':' + two((T < 0 ? Math.ceil(a) : a) % 60);
   if (k !== lastK) { lastK = k; $('evt').textContent = info(k)[0]; $('txt').textContent = info(k)[1]; }
-  tele(EL[0], st1(T)); tele(EL[1], st2(T)); drawTL(); $('try').hidden = !M.big || !R3;
+  tele(EL[0], st1(T)); tele(EL[1], st2(T)); drawTL(); $('try').hidden = !R3; $('try').textContent = M.big ? '親手夾取' : '親手降落';
 }
 // 時間軸：兩節的高度曲線
 var tl = $('tl'), tx = tl.getContext('2d'), tlBg = document.createElement('canvas');
@@ -549,7 +566,7 @@ if (R3) (function () {
   function poseBig(ox, oh, a, b, t) {
     var sp = t > M.sep, back = t >= M.ret, dd = Math.hypot(a[1] - b[1], a[2] - b[2]), foc1 = Math.abs(a[1] - ox) < 1 && Math.abs(a[2] - oh) < 1;
     k1.position.set(a[1] - ox, a[2] - oh, 0); k1.rotation.z = a[4] - Math.PI / 2; k2.position.set(b[1] - ox, b[2] - oh, 0); k2.rotation.z = b[4] - Math.PI / 2;
-    k1.visible = !back && !(M.crash && t > M.crash) && !(G && (G.over === 'ground' || G.over === 'tower' || G.hit)) && (!sp || foc1 || dd < 20000); k2.visible = !sp || !foc1 || dd < 20000;
+    k1.visible = !back && !(M.crash && t > M.crash) && !(G && (G.bad || G.hit)) && (!sp || foc1 || dd < 20000); k2.visible = !sp || !foc1 || dd < 20000;
     setPl(q1, a[5], a[6], Math.max(0, a[2]), 2.9, t); setPl(q2, b[5], b[6], b[2], 2.75, t); if (back) { var e = q2; e[0].material.uniforms.r0.value = 1.2; }
     var hot = function (x) { return x[5] > .02 ? .45 : 0; }; gmB.emissiveIntensity = hot(a); gmS.emissiveIntensity = hot(b);
     var dn = sp && a[2] < 60000 && t > M.sep + 60; kf.forEach(function (f, i) { f.rotation.x = dn && t < (M.landing || M.crash) ? .16 * Math.sin(t * 1.1 + i * 2) : 0; });
@@ -584,12 +601,13 @@ if (R3) (function () {
   tb2(bpad, 24, 5, 22, mat(0x4a4d55, .7, .3), 0, -3.4, 0); add(bpad, cyl(5.4, 6.2, 1, 40, true), slate, 0, -.7); tb2(bpad, 16, 4, 60, mat(0x2b2a2c, .9), 0, -3.2, 30);
   [[-90, -70, 9, 34], [-112, -58, 9, 34], [-90, -44, 7, 28], [-134, -66, 9, 34]].forEach(function (q) { add(bpad, cyl(q[2], q[2], q[3], 28), white, q[0], q[3] / 2 - 5, q[1]); add(bpad, new THREE.SphereGeometry(q[2], 24, 8, 0, TAU, 0, 1.1), white, q[0], q[3] - 5 - q[2] * .45, q[1]); });
   // 親手夾取的導引：光柱、目標輪廓、預測路徑
-  var guide = new THREE.Group(); bpad.add(guide); var gmat = function (c, o) { return new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, side: 2, toneMapped: false }); };
-  var beam = add(guide, cyl(7, 7, 760, 32, true), gmat(0x4fc3ff, .2), 0, HC + 380), ghost = add(guide, cyl(4.8, 4.8, 72, 28, true), gmat(0x4fc3ff, .34), 0, HC + 36), rim = [0, 72].map(function (y) { var o = add(guide, new THREE.TorusGeometry(5.2, .55, 8, 36), gmat(0x9fe2ff, .95), 0, HC + y); o.rotation.x = Math.PI / 2; return o; });
+  var guide = new THREE.Group(); sc.add(guide); var gmat = function (c, o) { return new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, side: 2, toneMapped: false }); };
+  var beam = add(guide, cyl(7, 7, 760, 32, true), gmat(0x4fc3ff, .2), 0, 380), ghost = add(guide, cyl(4.8, 4.8, 72, 28, true), gmat(0x4fc3ff, .34), 0, 36), rim = [0, 72].map(function (y) { var o = add(guide, new THREE.TorusGeometry(5.2, .55, 8, 36), gmat(0x9fe2ff, .95)  , 0, y); o.rotation.x = Math.PI / 2; return o; });
   var dots = []; for (i = 0; i < 14; i++) dots.push(add(guide, new THREE.SphereGeometry(1, 10, 8), gmat(0xffffff, .9))); [beam, ghost].concat(rim, dots).forEach(function (o) { o.renderOrder = 6; });
-  function drawGuide() {
-    guide.visible = !!G && !(G.over && G.over !== 'ok' ? 1 : 0) && !(G && G.over === 'ok'); if (!guide.visible) return; var ok = Math.abs(G.x) < G.lim.x, c = ok ? 0x6dffb0 : 0x4fc3ff; beam.material.color.set(c); ghost.material.color.set(c); var h = Math.max(10, G.y - HC + 90); beam.scale.y = h / 760; beam.position.y = HC + h / 2;
-    var x = G.x, y = G.y, vx = G.vx, vy = G.vy, F = G.on ? GF * G.thr / (GD + G.m) : 0, th = G.th, sz = clamp((G.y - HC) / 90, .8, 3.4); dots.forEach(function (o, i) { for (var k = 0; k < 5; k++) { vx += F * Math.sin(th) * .1 * (G.lv < 2 ? .35 : 1); vy += (F * Math.cos(th) - G0) * .1 * (G.lv < 1 ? .2 : 1); x += vx * .1; y += vy * .1; } o.position.set(x, y, 0); o.scale.setScalar(sz * (1 - i * .045)); o.visible = y > 20; o.material.opacity = .95 - i * .055; });
+  function drawGuide(ox, oh) {
+    guide.visible = !!G && !G.over; if (!guide.visible) return; var sh = G.kind === 'ship', al = sh ? 8 : G.lim.x, ok = Math.abs(G.x) < al, c = ok ? 0x6dffb0 : 0x4fc3ff, H = sh ? 48 : 72, h = Math.max(10, G.y - G.hc + (sh ? 60 : 90)); guide.position.set(G.wx - ox, G.hc - oh, 0);
+    beam.material.color.set(c); ghost.material.color.set(c); beam.scale.set(sh ? 1.15 : 1, h / 760, sh ? 1.15 : 1); beam.position.y = h / 2; ghost.scale.set(sh ? .5 : 1, H / 72, sh ? .5 : 1); ghost.position.y = H / 2 + (sh ? 1.6 : 0); rim[0].scale.setScalar(sh ? 1.6 : 1); rim[0].position.y = sh ? .5 : 0; rim[1].scale.setScalar(sh ? .5 : 1); rim[1].position.y = H;
+    var x = G.x, y = G.y, vx = G.vx, vy = G.vy, F = G.on ? G.F * G.thr / (G.D + G.m) : 0, th = G.th, sz = clamp((G.y - G.hc) / 90, .8, 3.4); dots.forEach(function (o, i) { for (var k = 0; k < 5; k++) { vx += F * Math.sin(th) * .1 * (G.lv < 2 ? .35 : 1); vy += (F * Math.cos(th) - G0) * .1 * (G.lv < 1 ? .2 : 1); x += vx * .1; y += vy * .1; } o.position.set(x, y - G.hc, 0); o.scale.setScalar(sz * (1 - i * .045)); o.visible = y > (sh ? 1 : 20); o.material.opacity = .95 - i * .055; });
   }
   // 回收平台
   var ship = new THREE.Group(); sc.add(ship);
@@ -604,7 +622,7 @@ if (R3) (function () {
     if (t > -2.5 && t < 70) for (i = 0; i < 210; i++) { q = -2.4 + hash(i) * 11; a = t - q; if (a < 0) continue; k = hash(i + 50) * TAU; var d = Z * (16 + 105 * hash(i + 99)) * (1 - Math.exp(-a / 5)) + a * .8; var og = M.big ? (i % 3 ? .15 : .8) * Math.exp(-a / 7) : 0; put(Math.cos(k) * d, -4 + 5 * hash(i + 7) + a * (.4 + hash(i + 8)) * Z, Math.sin(k) * d * .9, 13 + 26 * (1 - Math.exp(-a / 6)) + a * .3, 1, mix(M.big ? .95 : .9, .62, og), mix(M.big ? .94 : .84, .3, og), .5 * ss(0, .6, a) * (1 - ss(25, 65, a))); }
     var life = 34, N = 330, dt = life / N; if (t > 0 && t < 120) { k = Math.floor(t / dt); for (i = 0; i < N; i++) { q = (k - i) * dt; if (q < 0) break; a = t - q; var r = st1(q); if (r[2] > 30000) continue; var j = hash(k - i), al = Math.exp(-r[2] / 9000); put(r[1] - 10 * Z * Math.cos(r[4]) + (j - .5) * 5 * a * .5, r[2] - 10 * Z * Math.sin(r[4]) - a * 1.5, (hash(k - i + 40) - .5) * 5 * a * .5, 7 + a * 2.1, 1, .93, .88, .34 * al * ss(.04, .5, a) * (1 - a / life)); } }
     var L = t > M.ret ? M.catch2 : M.landing || (M.splash ? 0 : M.crash); if (L && t > L - 5 && t < L + 26) for (i = 0; i < 130; i++) { q = L - 4 + hash(i) * 4.4; a = t - q; if (a < 0) continue; k = hash(i + 50) * TAU; d = Z * (10 + 52 * hash(i + 9)) * (1 - Math.exp(-a / 2)); put((t > M.ret ? 0 : M.shipX) + Math.cos(k) * d, .5 + a * .7 * hash(i + 5), Math.sin(k) * d, 5 + 11 * (1 - Math.exp(-a / 3)), .97, .92, .9, .32 * ss(0, .4, a) * (1 - ss(4, 22, a))); }
-    var X = G ? (G.over === 'ground' || G.over === 'tower' ? t - G.ot : G.hit ? t - G.ot + G.hit : 0) : M.crash || M.breakup; if (X && t > X && t < X + 40) { a = t - X; r = G ? [0, G.x, G.y] : at(M.B, X); for (i = 0; i < 120; i++) { k = hash(i) * TAU; j = hash(i + 4) * 2 - 1; d = Z * (8 + 55 * hash(i + 8)) * (1 - Math.exp(-a / 1.6)); var hf = Math.exp(-a / 3); put(r[1] + Math.cos(k) * d * .8, r[2] + 6 + Math.abs(j) * d + a, Math.sin(k) * d * .8, 9 + 22 * (1 - Math.exp(-a / 2)), mix(.2, 1.6, hf), mix(.18, .8, hf), mix(.18, .3, hf), .7 * (1 - a / 40)); } }
+    var X = G ? (G.bad ? t - G.ot : G.hit ? t - G.ot + G.hit : 0) : M.crash || M.breakup; if (X && t > X && t < X + 40) { a = t - X; r = G ? [0, G.wx + G.x, G.y] : at(M.B, X); for (i = 0; i < 120; i++) { k = hash(i) * TAU; j = hash(i + 4) * 2 - 1; d = Z * (8 + 55 * hash(i + 8)) * (1 - Math.exp(-a / 1.6)); var hf = Math.exp(-a / 3); put(r[1] + Math.cos(k) * d * .8, r[2] + 6 + Math.abs(j) * d + a, Math.sin(k) * d * .8, 9 + 22 * (1 - Math.exp(-a / 2)), mix(.2, 1.6, hf), mix(.18, .8, hf), mix(.18, .3, hf), .7 * (1 - a / 40)); } }
     for (i = n; i < NP; i++) pc[i * 4 + 3] = 0; pg.attributes.position.needsUpdate = pg.attributes.c.needsUpdate = pg.attributes.s.needsUpdate = true;
   }
   // 星座
@@ -617,11 +635,11 @@ if (R3) (function () {
   function poseVehicles(ox, oh, a, b, t) {
     var sp = t > M.sep; s1.position.set(a[1] - ox, a[2] - oh, 0); s1.rotation.z = a[4] - Math.PI / 2; s2.position.set(b[1] - ox, b[2] - oh, 0); s2.rotation.z = b[4] - Math.PI / 2;
     var dd = Math.hypot(a[1] - b[1], a[2] - b[2]), foc1 = Math.abs(a[1] - ox) < 1 && Math.abs(a[2] - oh) < 1; s1.visible = foc1 || dd < 20000; s2.visible = !foc1 || dd < 20000; if (!sp) s1.visible = s2.visible = true;
-    if (M.crash && t > M.crash || M.breakup && t > M.breakup) s1.visible = false;
+    if (M.crash && t > M.crash || M.breakup && t > M.breakup || G && G.bad) s1.visible = false;
     setPl(p1, a[5], a[6], Math.max(0, a[2]), .55, t); setPl(p2, b[5], 1, b[2], 1.45, t); p2[0].position.y = p2[1].position.y = -3.4; p1[0].position.y = p1[1].position.y = -.6; gm.emissiveIntensity = sp ? (b[5] > 0 ? ss(M.ses, M.ses + 20, t) * .55 : Math.max(0, .55 * Math.exp(-(t - (M.seco || M.noorbit || 0)) / 15) * (t > M.ses ? 1 : 0))) : 0;
     var fo = sp ? ss(M.sep + 12, M.sep + 22, t) : 0; fins.forEach(function (f, i) { f.rotation.z = -fo * Math.PI / 2; f.rotation.x = fo * (a[2] < 60000 && t < (M.landing || 1e9) ? .13 * Math.sin(t * 1.3 + i) : 0); });
-    var L = M.landing || M.crash || 1e9, lk = ss(L - 9, L - 5, t); legs.forEach(function (l) { l[0].rotation.z = -lk * 1.98; var x = 1.85 + Math.sin(lk * 1.98) * 8.2, y = 1.6 + Math.cos(lk * 1.98) * 8.2, X = 1.8, Y = 9.5, q = Math.hypot(x - X, y - Y); l[1].visible = lk > .05; l[1].position.set((x + X) / 2, (y + Y) / 2, 0); l[1].scale.y = q; l[1].rotation.z = Math.atan2(y - Y, x - X) - Math.PI / 2; });
-    if (t > L - 9) s1.position.y += lk * 1.55; // 著陸腳撐起箭體
+    var L = M.landing || M.crash || 1e9, lk = G ? G.leg : ss(L - 9, L - 5, t); legs.forEach(function (l) { l[0].rotation.z = -lk * 1.98; var x = 1.85 + Math.sin(lk * 1.98) * 8.2, y = 1.6 + Math.cos(lk * 1.98) * 8.2, X = 1.8, Y = 9.5, q = Math.hypot(x - X, y - Y); l[1].visible = lk > .05; l[1].position.set((x + X) / 2, (y + Y) / 2, 0); l[1].scale.y = q; l[1].rotation.z = Math.atan2(y - Y, x - X) - Math.PI / 2; });
+    if (G || t > L - 9) s1.position.y += lk * 1.55; // 著陸腳撐起箭體
     var m = a[9]; cone.visible = t < M.sep && m > .93 && m < 1.18; cone.material.opacity = .32 * ss(.93, 1.02, m) * (1 - ss(1.08, 1.18, m)) * (.8 + .2 * Math.sin(t * 9)); var fl = t > M.sep + 5 && t < M.sep + 56; jets[0].visible = fl && t < M.sep + 24 && Math.sin(t * 5) > -.3; jets[1].visible = fl && t > M.sep + 34 && Math.sin(t * 5) > -.3;
     var ft = t - (M.fairing || 1e9); fair.forEach(function (f, i) { var k = i ? -1 : 1; f.visible = ft < 16; var d = Math.max(0, ft); f.position.set(k * (3.4 * d), 1.2 * d - 3.2 * d * d * .5, 0); f.position.y += 7.6; f.rotation.z = -k * d * .22; });
     // 衛星
@@ -641,7 +659,7 @@ if (R3) (function () {
       cg.attributes.position.needsUpdate = true; con.material.uniforms.H.value = 6371 + hk; con.material.uniforms.d.value = pr;
       u.h.value = hk; u.px.value = 1e5; u.pz.value = 0;
     } else {
-      con.visible = false; pts.visible = true; p1.concat(p2, q1, q2).forEach(function (o) { o.material.uniforms.gy.value = -oh; }); drawGuide(); if (M.big) poseBig(ox, oh, a, b, t); else poseVehicles(ox, oh, a, b, t); [s1, s2].forEach(function (o) { if (M.big) o.visible = false; }); [k1, k2, glow, wake].forEach(function (o) { if (!M.big) o.visible = false; }); pad.position.set(-ox, -oh, 0); pad.visible = Math.hypot(ox, oh) < 60000; fpad.visible = !M.big; bpad.visible = !!M.big; tower.rotation.z = .03 + .14 * ss(-1, 5, t); ship.position.set(M.shipX - ox, -oh, 0); ship.visible = !M.big && !M.breakup && Math.hypot(M.shipX - ox, oh) < 30000;
+      con.visible = false; pts.visible = true; p1.concat(p2, q1, q2).forEach(function (o) { o.material.uniforms.gy.value = -oh; }); drawGuide(ox, oh); if (M.big) poseBig(ox, oh, a, b, t); else poseVehicles(ox, oh, a, b, t); [s1, s2].forEach(function (o) { if (M.big) o.visible = false; }); [k1, k2, glow, wake].forEach(function (o) { if (!M.big) o.visible = false; }); pad.position.set(-ox, -oh, 0); pad.visible = Math.hypot(ox, oh) < 60000; fpad.visible = !M.big; bpad.visible = !!M.big; tower.rotation.z = .03 + .14 * ss(-1, 5, t); ship.position.set(M.shipX - ox, -oh + (G ? G.hc * (M.big ? 0 : 1) : 0), 0); ship.rotation.z = G && !M.big ? G.amp * .008 * Math.sin((G.bt || 0) * .5) : 0; ship.visible = !M.big && !M.breakup && Math.hypot(M.shipX - ox, oh) < 30000;
       var ax = Math.cos(f[4]), ay = Math.sin(f[4]), cl = stack ? 34 - 12 * (1 - ss(6, 30, t)) - 14 * ss(35, 55, t) * (1 - ss(105, 135, t)) : who === 1 ? 22 : 4, dl = 0; L = stack ? 74 + 60 * (1 - ss(8, 45, t)) + 34 * ss(35, 55, t) * (1 - ss(105, 135, t)) : who === 1 ? 50 : 22; if (t > M.sep && t < M.sep + 25) { var q = ss(M.sep + 1, M.sep + 20, t); cl = who === 1 ? mix(34, 22, q) : mix(-14, 4, q); L = who === 1 ? mix(74, 50, q) : mix(74, 22, q); }
       if (who === 2 && M.deploy && t > M.deploy && !back) { dl = t - M.deploy; cl = 4 + Math.min(1, dl / 14) * (5 + dl * .55); L = 22 + dl * .5; }
       if (M.big) {
@@ -662,8 +680,8 @@ if (R3) (function () {
         cam.position.set(cen.x - Math.cos(azz) * Math.cos(el) * dist, cen.y + Math.sin(el) * dist, Math.sin(azz) * Math.cos(el) * dist); if (stack && oh < 400) { cam.position.x += 25 * (1 - oh / 400); } cam.position.y = Math.max(cam.position.y, -oh + 2.5);
       }
       if (G) { // 塔臂與助推器永遠同框
-        var gT = Math.max(G.y + 80, 158), gB = Math.min(G.y - 22, 42), gL = Math.min(G.x - 14, -30), gR = Math.max(G.x + 14, 26), gv = Math.tan(fov * Math.PI / 360); cen.set((gL + gR) / 2 - G.x, (gT + gB) / 2 - G.y, 0); dist = Math.max((gT - gB) / 2 / gv * 1.36, (gR - gL) / 2 / gv / asp * 1.12) * uz;
-        var ga = 1.42 + ua, ge = clamp(.07 + ue, -.2, 1.3); cam.position.set(cen.x - Math.cos(ga) * Math.cos(ge) * dist, cen.y + Math.sin(ge) * dist, Math.sin(ga) * Math.cos(ge) * dist); cam.position.y = Math.max(cam.position.y, -oh + 3);
+        var gs = G.kind === 'ship', gT = Math.max(G.y + (gs ? 54 : 80), gs ? 62 : 158), gB = gs ? -14 : Math.min(G.y - 22, 42), gL = Math.min(G.x - 14, gs ? -48 : -30), gR = Math.max(G.x + 14, gs ? 48 : 26), gv = Math.tan(fov * Math.PI / 360); cen.set((gL + gR) / 2 - G.x, (gT + gB) / 2 - G.y, 0); dist = Math.max((gT - gB) / 2 / gv * 1.36, (gR - gL) / 2 / gv / asp * 1.12) * uz;
+        var ga = 1.42 + ua, ge = clamp((gs ? .13 : .07) + ue, -.2, 1.3); cam.position.set(cen.x - Math.cos(ga) * Math.cos(ge) * dist, cen.y + Math.sin(ge) * dist, Math.sin(ga) * Math.cos(ge) * dist); cam.position.y = Math.max(cam.position.y, -oh + 3);
       }
       if (mode !== 1) cam.lookAt(cen); ph = (ox + cam.position.x) / RE; hk = Math.max(.003, (oh + cam.position.y + 8) / 1000); u.h.value = hk; u.px.value = -(ox + cam.position.x) / 1000; u.pz.value = -cam.position.z / 1000;
       smoke(ox, oh, t);
@@ -675,7 +693,7 @@ if (R3) (function () {
     pm.uniforms.k.value = h * pr / (2 * tn); tmp.copy(u.sun.value).transformDirection(cam.matrixWorldInverse); pm.uniforms.sd.value.set(tmp.x, tmp.y);
     R3.render(bg, bc); R3.clearDepth(); R3.render(sc, cam);
   }
-  drawGame = function () { if (!W) return; setSite(); var t = M.landing - 9 + G.t % 3, p = Math.PI / 2 - G.th, a = [t, G.x, G.y + (G.over === 'ok' ? 0 : 0), Math.hypot(G.vx, G.vy), p, G.on && !G.over ? G.thr : 0, 3, 0, 0, 0, 0]; view(1, 0, 0, W, H, t, a, at(M.C, t)); };
+  drawGame = function () { if (!W) return; setSite(); var t = M.landing - 9 + G.t % 3, p = Math.PI / 2 - G.th, a = [t, G.wx + G.x, G.y, Math.hypot(G.vx, G.vy), p, G.on && !G.over ? G.thr : 0, M.big ? 3 : 1, 0, 0, 0, 0]; view(1, 0, 0, W, H, t, a, at(M.C, t)); };
   draw3 = function () {
     if (!W) return; var a = st1(T), b = st2(T); setSite(); var B1 = (M.landing || M.crash || M.breakup || 0) + 14, sp = T > M.sep + 14 && T < B1, k = sp ? ss(M.sep + 14, M.sep + 17, T) * (1 - ss(B1 - 3, B1, T)) : 0, g1 = $('tg1'), g2 = $('tg2');
     if (T <= M.sep + 14) { view(1, 0, 0, W, H, T, a, b); g1.style.display = g2.style.display = 'none'; }
@@ -695,21 +713,21 @@ if (R3) (function () {
 })();
 buildTL(); addEventListener('resize', buildTL);
 // ---------- 親手夾取 ----------
-var G = null, gLv = 0, LV = ['入門', '普通', '真實'], gSave = null, keysG = {}, best = {}, pg = { x: .5, y: .3, on: false, onY: false }; try { best = JSON.parse(localStorage.getItem('starcatch')) || {}; } catch (e) {}
-var tOfY = function (y) { var v = 1 - y; return v < .12 ? 0 : .3 + .7 * (v - .12) / .88; }, yOfT = function (t) { return 1 - (.12 + (t - .3) / .7 * .88); };
+var G = null, gLv = 0, LV = ['入門', '普通', '真實'], gSave = null, keysG = {}, best = {}, SH = { hard: ['落地太重', '觸到甲板時太快，著陸腳撐不住。最後 30 公尺跟著建議速度慢慢放。'], tip: ['箭體倒了', '落地時還在橫移或傾斜。先擺正、停住左右，再放下去。'], edge: ['壓到甲板邊緣', '離中心太遠，撞上兩側設備。先對準光柱再下降。'], sea: ['落海了', '沒對準平台。看著藍色光柱，對準後再降。'], lost: ['飛離航線', '離平台太遠，任務中止。'] }, pg = { x: .5, y: .3, on: false, onY: false }; try { best = JSON.parse(localStorage.getItem('starcatch')) || {}; } catch (e) {}
+var tOfY = function (y) { var v = 1 - y, m = G ? G.tmin : .3; return v < .12 ? 0 : m + (1 - m) * (v - .12) / .88; }, yOfT = function (t) { var m = G ? G.tmin : .3; return t < m ? .97 : 1 - (.12 + (t - m) / (1 - m) * .88); };
 function gameUI(on) { ['tel', 'tl', 'ctl', 'veh'].forEach(function (i) { $(i).style.display = on ? 'none' : ''; }); $('gm').hidden = $('gp').hidden = !on; $('gr').hidden = true; if (on) $('try').hidden = true; $('lvl').textContent = '難度：' + LV[gLv]; if (!on) buildTL(); }
 function startGame() {
-  if (!G) { gSave = { M: M, P: P, T: T, play: playing, ci: ci }; if (!M.big || !M.landing) { M = simulate(DEF.starship); P = M.P; } setPlay(false); }
-  G = newCatch(gLv); G.thr = autoThr(G); pg.x = .5; pg.y = gLv === 2 ? yOfT(G.thr) : yOfV(gLv, -G.vy); pg.onY = false; $('top').className = 'game'; $('lx').textContent = gLv === 2 ? '傾斜' : '左右'; $('ly').textContent = gLv === 2 ? '油門' : '上下'; $('hvt').textContent = gLv === 2 ? '懸停' : '停住'; $('yt').textContent = gLv === 2 ? '全推力' : '上升'; $('yb').textContent = gLv === 2 ? '熄火' : '降得快'; pg.on = false; keysG = {}; ci = 0; ua = 0; ue = 0; uz = 1; gameUI(true);
-  $('evt').textContent = '親手夾取'; $('txt').textContent = ['左手控制左右，把助推器移進藍色光柱；放手就停住。下降放手會自動，想快想慢再用右手拉。', '左手左右、右手上下速度，跟著空心圓圈拉就對了。一定要從上方進入機械臂。', '左手傾斜、右手油門，還有側風。一定要從上方進入機械臂，掉到下面就失敗。'][gLv]; $('tg1').style.display = $('tg2').style.display = 'none';
+  if (!G) { gSave = { M: M, P: P, T: T, play: playing, ci: ci }; if (!M.landing) { M = simulate(DEF[M.big ? 'starship' : 'falcon']); P = M.P; } setPlay(false); }
+  G = newCatch(gLv, !M.big);  G.wx = M.big ? 0 : M.shipX; $('m1').firstChild.nodeValue = M.big ? '離機械臂' : '離甲板'; G.thr = autoThr(G); pg.x = .5; pg.y = gLv === 2 ? yOfT(G.thr) : yOfV(gLv, -G.vy); pg.onY = false; $('top').className = 'game'; $('lx').textContent = gLv === 2 ? '傾斜' : '左右'; $('ly').textContent = gLv === 2 ? '油門' : '上下'; $('hvt').textContent = gLv === 2 ? (M.big ? '懸停' : '最小推力') : '停住'; $('yt').textContent = gLv === 2 ? '全推力' : '上升'; $('yb').textContent = gLv === 2 ? '熄火' : '降得快'; pg.on = false; keysG = {}; ci = 0; ua = 0; ue = 0; uz = 1; gameUI(true);
+  $('evt').textContent = M.big ? '親手夾取' : '親手降落'; $('txt').textContent = (M.big ? ['左手控制左右，把助推器移進藍色光柱；放手就停住。下降放手會自動，想快想慢再用右手拉。', '左手左右、右手上下速度，跟著空心圓圈拉就對了。一定要從上方進入機械臂。', '左手傾斜、右手油門，還有側風。一定要從上方進入機械臂，掉到下面就失敗。'] : ['左手控制左右，把火箭移進藍色光柱；放手就停住。下降放手會自動，想快想慢再用右手拉。', '左手左右、右手上下速度，跟著空心圓圈拉。甲板會隨浪起伏，輕輕放下。', '左手傾斜、右手油門。推力最小也比火箭重，懸停不了：先熄火落下，再抓時機點火煞住。'])[gLv]; $('tg1').style.display = $('tg2').style.display = 'none';
 }
 function endGame() { if (!G) return; G = null; M = gSave.M; P = gSave.P; T = gSave.T; ci = gSave.ci; $('top').className = ''; $('txt').style.visibility = ''; $('cam').textContent = cams[ci]; lastK = ''; gameUI(false); setPlay(false); buildHud(); }
 var gst = function (id, v, u, c, note) { var e = $(id), b = e.querySelector('strong'), n = e.querySelector('span'); b.textContent = v; var s = document.createElement('small'); s.textContent = ' ' + u; b.appendChild(s); e.className = c || ''; if (n) n.textContent = note || ''; };
 var WHY = { under: ['錯過機械臂了', '助推器只能從上方落進機械臂。掉到下面就算失敗，不能再飛回來。沒對準時先停在上方等。'], ground: ['掉過機械臂了', '助推器沒有著陸腳，落到地面就毀了。越接近機械臂要越慢，跟著建議速度走。'], tower: ['撞上發射塔', '往左飛過頭了。看著藍色光柱，快到時提早放手或往右推。'], lost: ['飛離航線', '離發射塔太遠，任務中止。'] };
 function gameOver() {
-  var o = G.over, f = G.f, k = 'lv' + G.lv;
-  if (o === 'ok') { var rec = G.score > (best[k] || 0); if (rec) { best[k] = G.score; try { localStorage.setItem('starcatch', JSON.stringify(best)); } catch (e) {} } $('gt').textContent = '夾住了！' + G.score + ' 分'; $('gd').textContent = '下降 ' + Math.abs(f.vy).toFixed(1) + ' m/s，偏移 ' + Math.abs(f.x).toFixed(1) + ' m，剩餘燃料 ' + Math.round(f.m / G.m0 * 100) + '%。' + (rec ? '新紀錄。' : '最佳 ' + best[k] + ' 分。'); }
-  else { $('gt').textContent = WHY[o][0]; $('gd').textContent = (G.m <= 0 ? '燃料用完了。早點把速度降下來，不要懸停太久。' : WHY[o][1]); }
+  var o = G.over, f = G.f, sh = G.kind === 'ship', k = (sh ? 'ship' : 'lv') + G.lv, Y = sh ? SH : WHY;
+  if (o === 'ok') { var rec = G.score > (best[k] || 0); if (rec) { best[k] = G.score; try { localStorage.setItem('starcatch', JSON.stringify(best)); } catch (e) {} } $('gt').textContent = (sh ? '穩穩降落！' : '夾住了！') + G.score + ' 分'; $('gd').textContent = '下降 ' + Math.abs(f.vy).toFixed(1) + ' m/s，偏移 ' + Math.abs(f.x).toFixed(1) + ' m，剩餘燃料 ' + Math.round(f.m / G.m0 * 100) + '%。' + (rec ? '新紀錄。' : '最佳 ' + best[k] + ' 分。'); }
+  else { $('gt').textContent = Y[o][0]; $('gd').textContent = (G.m <= 0 && o !== 'edge' ? '燃料用完了。早點把速度降下來，不要懸停太久。' : Y[o][1]); }
   $('gr').hidden = false;
 }
 function gameFrame(dt) {
@@ -718,11 +736,11 @@ function gameFrame(dt) {
     var n = clamp((pg.x - .5) * 2, -1, 1); if (Math.abs(n) < .06) n = 0; steer(G, n); if (G.lv === 2) G.thr = tOfY(pg.y); else climb(G, pg.y, hy); if (!G.lv && !hy) pg.y += (yOfV(0, goalV(G)) - pg.y) * Math.min(1, dt * 8);
   }
   var was = G.over; for (var i = 0, q = Math.max(1, Math.ceil(dt / .01)); i < q; i++) stepCatch(G, dt / q); if (G.over && !G.told && G.ot > .9) { G.told = true; gameOver(); }
-  var dh = G.y - HC, sug = Math.max(0, goalV(G)), d = -G.vy; $('clock').textContent = G.t.toFixed(1) + ' 秒'; $('txt').style.visibility = G.t > 7 ? 'hidden' : '';
+  var dh = G.y - G.hc, sug = Math.max(0, goalV(G)), d = -G.vy; $('clock').textContent = G.t.toFixed(1) + ' 秒'; $('txt').style.visibility = G.t > 7 ? 'hidden' : '';
   var pct = function (v, a, b) { return a + clamp(v, 0, 1) * (b - a) + '%'; }, hid = G.lv === 2 || G.over ? 'none' : ''; $('tipX').style.display = hid; $('tipY').style.display = G.lv === 1 ? hid : 'none'; $('tipX').style.left = pct(.5 + wantN(G) / 2, 16, 84); $('tipY').style.top = pct(G.lv === 2 ? 0 : yOfV(G.lv, goalV(G)), 17, 83); $('kx').style.left = pct(pg.x, 16, 84); $('ky').style.top = pct(pg.y, 17, 83);
-  gst('m1', String(Math.round(dh) || 0), 'm', dh < 0 && !G.over ? 'bad' : ''); $('m2').firstChild.nodeValue = d < -.05 ? '上升' : '下降'; gst('m2', Math.abs(d).toFixed(Math.abs(d) < 10 ? 1 : 0), 'm/s', d < -1 ? 'bad' : dh < 0 ? '' : d > sug * 1.18 + 1 ? 'bad' : 'good', d < -1 ? '油門太大' : dh > 0 && !G.over ? sug < 1 ? '先停住對準' : '建議 ' + sug.toFixed(0) + (d > sug * 1.18 + 1 ? '，太快' : d < sug * .5 - 1 ? '，偏慢' : '') : ''); gst('m3', Math.abs(G.x).toFixed(Math.abs(G.x) < 10 ? 1 : 0), 'm', Math.abs(G.x) < G.lim.x ? 'good' : '', (Math.abs(G.x) < G.lim.x ? '對準了' : G.x > 0 ? '往左移' : '往右移') + (G.hard ? '，風往' + (G.w > 0 ? '右 ' : '左 ') + Math.abs(G.w).toFixed(0) : ''));
-  var hl = pct(G.lv === 2 ? yOfT((GD + G.m) * G0 / GF) : VUP, 17, 83); $('hv').style.top = hl; $('hvt').style.top = 'calc(' + hl + ' + 2px)'; $('m1').querySelector('span').textContent = '燃料 ' + Math.round(G.m / G.m0 * 100) + '%';
-  drawGame(); var sa = PAD.slice(); sa[2] = G.y; sa[5] = G.on && !G.over ? G.thr : 0; sa[6] = 5; playing = son; sound(sa, PAD); playing = false;
+  gst('m1', String(Math.round(dh) || 0), 'm', dh < -.5 && !G.over ? 'bad' : ''); $('m2').firstChild.nodeValue = d < -.05 ? '上升' : '下降'; gst('m2', Math.abs(d).toFixed(Math.abs(d) < 10 ? 1 : 0), 'm/s', d < -1 ? 'bad' : dh < 0 ? '' : d > sug * 1.18 + 1 ? 'bad' : 'good', d < -1 ? '油門太大' : dh > 0 && !G.over ? sug < 1 ? '先停住對準' : '建議 ' + sug.toFixed(0) + (d > sug * 1.18 + 1 ? '，太快' : d < sug * .5 - 1 ? '，偏慢' : '') : ''); gst('m3', Math.abs(G.x).toFixed(Math.abs(G.x) < 10 ? 1 : 0), 'm', Math.abs(G.x) < (G.kind === 'ship' ? 8 : G.lim.x) ? 'good' : '', (Math.abs(G.x) < (G.kind === 'ship' ? 8 : G.lim.x) ? '對準了' : G.x > 0 ? '往左移' : '往右移') + (G.hard ? '，風往' + (G.w > 0 ? '右 ' : '左 ') + Math.abs(G.w).toFixed(0) : ''));
+  var hl = pct(G.lv === 2 ? yOfT(Math.max(G.tmin, (G.D + G.m) * G0 / G.F)) : VUP, 17, 83); $('hv').style.top = hl; $('hvt').style.top = 'calc(' + hl + (G.lv === 2 ? ' - 22px)' : ' + 2px)'); $('m1').querySelector('span').textContent = '燃料 ' + Math.round(G.m / G.m0 * 100) + '%';
+  drawGame(); var sa = PAD.slice(); sa[2] = G.y; sa[5] = G.on && !G.over ? G.thr : 0; sa[6] = M.big ? 5 : 2; playing = son; sound(sa, PAD); playing = false;
 }
 (function () {
   var bind = function (id, on, fn) { var p = $(id), pid = null, mv = function (e) { var r = p.getBoundingClientRect(); fn(clamp((e.clientX - r.left - r.width * .16) / (r.width * .68), 0, 1), clamp((e.clientY - r.top - r.height * .17) / (r.height * .66), 0, 1)); };
