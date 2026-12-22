@@ -1,0 +1,17 @@
+{
+  "id": "./",
+  "name": "星鏈發射模擬",
+  "short_name": "星鏈發射",
+  "description": "從發射、最大動壓、第一節海上回收，到軌道部署 Starlink 的 3D 模擬",
+  "lang": "zh-Hant",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#1f141c",
+  "theme_color": "#1f141c",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
