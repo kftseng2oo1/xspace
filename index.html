@@ -90,8 +90,8 @@ input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--s1);display
 var RE = 6371000, MU = 3.986e14, G0 = 9.80665, OM = 5.2e-5; // OM：地球自轉在射向上的分量
 // 兩種火箭的參數（公開或推估值）
 var VEH = {
-  falcon: { S1: { dry: 25600, prop: 411000, Fsl: 7607e3, Fvac: 8227e3, isl: 283, ivac: 312, n: 9, len: 47.7 }, S2: { dry: 4000, prop: 107500, F: 981e3, isp: 348, n: 1 }, fair: 1900, sat: 575, ht: 265000, area: 21.2, apo: 122000, coast: 4, t0: 8, tp: 142 },
-  starship: { S1: { dry: 275000, prop: 3550000, Fsl: 80e6, Fvac: 86e6, isl: 327, ivac: 350, n: 33, len: 72.3 }, S2: { dry: 155000, prop: 1580000, F: 15.6e6, isp: 369, n: 6 }, fair: 0, sat: 2000, ht: 275000, area: 63.6, apo: 92000, coast: 2.5, t0: 8, tp: 135 }
+  falcon: { S1: { dry: 25600, prop: 411000, Fsl: 7607e3, Fvac: 8227e3, isl: 283, ivac: 312, n: 9, len: 47.7 }, S2: { dry: 4000, prop: 107500, F: 981e3, isp: 348, n: 1 }, fair: 1900, sat: 575, ht: 265000, area: 21.2, apo: 122000, coast: 4, t0: 8, tp: 142, b0: 69, b1: 84, th0: 0.92 },
+  starship: { S1: { dry: 275000, prop: 3550000, Fsl: 80e6, Fvac: 86e6, isl: 327, ivac: 350, n: 33, len: 72.3 }, S2: { dry: 155000, prop: 1580000, F: 15.2e6, isp: 369, n: 6 }, fair: 0, sat: 2000, ht: 175000, area: 63.6, apo: 89500, coast: 2.5, t0: 8, tp: 135, b0: 58, b1: 70, th0: 0.94 }
 };
 function rho(h) { return h > 140000 ? 0 : 1.225 * Math.exp(-h / (h < 11000 ? 8500 - h * 0.08 : 7000 + 200 * Math.min(1, (h - 11000) / 60000))); }
 function snd(h) { return h < 11000 ? 340 - 45 * h / 11000 : 295; }
@@ -125,7 +125,7 @@ function simulate(P) {
   }
   function ascend() { while (m1 > res && t < 260) {
     var h = s.r - RE, k = Math.exp(-h / 8000), F0 = S1.Fvac + (S1.Fsl - S1.Fvac) * k, isp = S1.ivac + (S1.isl - S1.ivac) * k;
-    var thr = t > 69 && t < 84 ? P.bucket / 100 : t < 69 ? 0.92 : 1, v = rel(s);
+    var thr = t > V.b0 && t < V.b1 ? P.bucket / 100 : t < V.b0 ? V.th0 : 1, v = rel(s);
     if (s.sp > 45) { var pv = Math.atan2(v.y, v.x), prog = Math.PI / 2 - kc * Math.pow(Math.min(1, (t - V.t0) / V.tp), 0.86); p += (prog - p) * 0.05; if (pv - p > 0.07) p = pv - 0.07; if (p - pv > 0.06) p = pv + 0.06; }
     var M = S1.dry + m1 + m2; step(s, F0 * thr, p, M, V.area * cdM(s.mach || 0));
     m1 -= F0 * thr / isp / G0 * dt; t += dt;
@@ -186,7 +186,7 @@ function simulate(P) {
   if (out.orbit) { E('deploy', out.seco + 355); E('solar', out.seco + (big ? 365 + P.sats * 4 : 440)); E('net', out.seco + (big ? 355 + P.sats * 4 + 90 : 540)); }
   // --- 超重型助推器：折返點火、回到發射塔，由機械臂夾住 ---
   function heavy() {
-    var F1 = S1.Fvac / 33, land = 65000, boost = 0, done = 0, c1 = 0, hc = out.hCatch = 25, vx, vy, off = -2000;
+    var F1 = S1.Fvac / 33, land = 65000, boost = 0, done = 0, c1 = 0, hc = out.hCatch = 56, vx, vy, off = -2000;
     while (tb < 900) {
       var hb = b.r - RE, vb = rel(b), sb = Math.sqrt(vb.x * vb.x + vb.y * vb.y), Mb = S1.dry + m1, F = 0, x = b.th * RE, g = MU / (b.r * b.r) - b.vt * b.vt / b.r, want = Math.atan2(-vb.y, -vb.x); thrB = 0; nB = 0;
       if (hb > out.apo) out.apo = hb; if (want < 0) want += 2 * Math.PI;
@@ -203,7 +203,7 @@ function simulate(P) {
       if (done >= 2 && m1 > 0) {
         var tgt = done === 2 ? 110 : 0, vt = done === 2 ? 26 : 0.8, h3 = Math.max(0.3, hh - tgt), ay = (vb.y * vb.y - vt * vt) / (2 * h3) + G0; if (-vb.y < vt) ay = G0 * 0.9;
         if (done === 2 && (hh < 125 || -vb.y < 30)) done = 3;
-        var ax = Math.max(-0.3 * ay, Math.min(0.3 * ay, -vb.x * 0.5)); nB = done === 2 ? 13 : 3; var fm = F1 * 0.92 * nB; thrB = Math.min(1, Math.max(0.3, Mb * Math.sqrt(ax * ax + ay * ay) / fm)); F = fm * thrB; pb += (Math.atan2(ay, ax) - pb) * 0.05;
+        var ax = Math.max(-0.3 * ay, Math.min(0.3 * ay, -vb.x * 0.5)); nB = done === 2 ? 13 : hh > 45 ? 5 : 3; var fm = F1 * 0.92 * nB; thrB = Math.min(1, Math.max(0.3, Mb * Math.sqrt(ax * ax + ay * ay) / fm)); F = fm * thrB; pb += (Math.atan2(ay, ax) - pb) * 0.05;
       }
       m1 = Math.max(0, m1 - F / (S1.isl + 15) / G0 * dt); step(b, F, pb, Mb, vb.y < 0 || hb < 60000 ? cda : 20);
       if (done && hb < 45000 && vb.y < 0) { var ex = out.miss > 3000 ? 0 : -x / Math.max(12, hh / Math.max(60, -vb.y)) - vb.x; b.vt += Math.max(-1, Math.min(1, ex / 15)) * Math.min(12, 0.4 * dB) * dt; }
@@ -212,12 +212,12 @@ function simulate(P) {
     }
     out.vTouch = b.sp; out.missX = b.th * RE; out.land = out.miss < 3000 && b.sp < 7 && m1 > 0; if (out.land) { out.landing = tb; E('catch1', tb); } else { out.crash = tb; E(out.miss >= 3000 ? 'splash' : 'crash1', tb); }
     // 最後數十公尺的橫向誤差平滑併入下降段，讓箭體對準機械臂
-    var t0 = out.boostEnd || tb, X = out.missX; if (out.miss < 3000) { B.forEach(function (q) { var k = Math.min(1, Math.max(0, (q[0] - t0) / (tb - 25 - t0))); q[1] -= X * k * k * (3 - 2 * k); }); b.th = 0; }
+    var t0 = out.boostEnd || tb, X = out.missX; if (out.miss < 3000) { B.forEach(function (q) { var w = tb - q[0], e = w / 11, sm = function (a, b, x) { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); }; q[1] += w > 1 ? 240 * sm(1, 34, w) * (1 - sm(40, 110, w)) : 0; if (w < 14) q[4] -= 0.24 * sm(0.3, 3.5, w) * (1 - sm(8, 14, w)); var k = Math.min(1, Math.max(0, (q[0] - t0) / (tb - 25 - t0))); q[1] -= X * k * k * (3 - 2 * k); }); b.th = 0; }
     out.shipX = b.th * RE; b.sp = b.q = b.mach = 0; b.acc = 1; if (out.land) b.r = RE + hc; rec(B, tb + 0.01, b, Math.PI / 2, 0, 0, m1 / S1.prop);
   }
   // --- 飛船返航：再入、腹部朝下減速、翻轉、第二次夾取 ---
   function comeback() {
-    var D = [], hc = out.hCatch2 = 51, m = S2.dry + 38000, d = { r: RE + 115000, th: 0, vt: 7650, vr: -150 }, td = out.net + 60, i = 0, sub = 0, fl = 0, p = 1.1, T0, prop = 34000; out.ret = td; E('reentry', td);
+    var D = [], hc = out.hCatch2 = 82, m = S2.dry + 38000, d = { r: RE + 115000, th: 0, vt: 7650, vr: -150 }, td = out.net + 60, i = 0, sub = 0, fl = 0, p = 1.1, T0, prop = 34000; out.ret = td; E('reentry', td);
     while (td < out.ret + 3000) {
       var h = d.r - RE, v = rel(d), sp = Math.sqrt(v.x * v.x + v.y * v.y), M = d.mach || 9, ma = Math.min(1, M / 3), A = 480 * (1.15 + 0.25 * ma), D0 = 0.5 * rho(h) * sp * sp * A / m, fp = Math.atan2(v.y, v.x), thr = 0, n = 0;
       if (!sub && M < 1) { sub = 1; E('belly', td); }
@@ -280,8 +280,8 @@ var INFO = {
   solar: ['展開太陽能板', '每顆衛星展開兩片太陽能板，開始供電並校正姿態。'],
   net: ['升軌與組網', '離子推進器用數週把衛星從約 265 公里推到 550 公里，沿軌道分散。橘色是這批，淡色是示意的既有星座。']
 };
-var BIG = { landburn: ['夾取點火', '13 具引擎重新點火急煞，再縮減到中央 3 具，慢慢靠向發射塔，對準張開的機械臂。'], liftoff: ['起飛', '33 具甲烷引擎全開，推力約 7,500 噸，托起約 5,600 噸的火箭。'], mach1: INFO.mach1, meco: ['多數引擎關機', '助推器關掉大部分引擎，留下的推進劑用來飛回發射塔。'], count: ['倒數', '液氧與液態甲烷加注完成，塔上的機械臂已張開。33 具引擎即將點火。'], deploy: ['部署 Starlink V3', '飛船側面打開一道窄縫，把扁平衛星一片一片推出去。實際約需 40 分鐘，這裡加快播放。'], solar: ['展開太陽能板', '衛星離開飛船後展開太陽能板，開始供電並校正姿態。'], seco: ['進入軌道 SECO', '飛船六具引擎關機，時速約 2 萬 7 千公里，高度約 275 公里。'], net: ['升軌與組網', '衛星用自己的推進器升到運作軌道，沿軌道分散。橘色是這批，淡色是示意的既有星座。'] };
-var DEF = { falcon: { veh: 'falcon', sats: 23, reserve: 5, bucket: 75 }, starship: { veh: 'starship', sats: 24, reserve: 12, bucket: 75 } }, P = DEF.starship;
+var BIG = { landburn: ['夾取點火', '13 具引擎重新點火急煞，再縮減到 5 具、3 具。箭體斜著靠向發射塔，滑進張開的機械臂之間再擺正。'], liftoff: ['起飛', '33 具甲烷引擎全開，推力約 7,500 噸，托起約 5,600 噸的火箭。'], mach1: INFO.mach1, meco: ['多數引擎關機', '助推器關掉大部分引擎，留下的推進劑用來飛回發射塔。'], count: ['倒數', '液氧與液態甲烷加注完成，塔上的機械臂已張開。33 具引擎即將點火。'], deploy: ['部署 Starlink V3', '飛船側面打開一道窄縫，把扁平衛星一片一片推出去。實際約需 40 分鐘，這裡加快播放。'], solar: ['展開太陽能板', '衛星離開飛船後展開太陽能板，開始供電並校正姿態。'], seco: ['進入軌道 SECO', '飛船六具引擎關機，時速約 2 萬 7 千公里，高度約 175 公里。'], net: ['升軌與組網', '衛星用自己的推進器升到運作軌道，沿軌道分散。橘色是這批，淡色是示意的既有星座。'] };
+var DEF = { falcon: { veh: 'falcon', sats: 23, reserve: 5, bucket: 75 }, starship: { veh: 'starship', sats: 24, reserve: 12, bucket: 90 } }, P = DEF.starship;
 function info(k) { return (M.big && BIG[k]) || INFO[k]; }
 try { var sv = JSON.parse(localStorage.getItem('starlaunch')); if (sv && sv.sats && DEF[sv.veh]) P = sv; } catch (e) {}
 var hot = window.claude && window.claude.hot, M = simulate(P), T = -10, playing = !matchMedia('(prefers-reduced-motion:reduce)').matches, rates = [0, 1, 2, 5, 20], ri = 0, curRate = 1, cams = ['追蹤', '機載', '地面'], ci = 0;
@@ -396,7 +396,7 @@ if (R3) (function () {
   // 地理座標：發射場與射向（傾角 53 度）
   var U0, DI, SUNG; var SE = .25, SUN0 = new V(Math.cos(SE) * .5, Math.sin(SE), Math.cos(SE) * .866); function site(A, B, C) { var la = A * Math.PI / 180, lo = B * Math.PI / 180, az = C * Math.PI / 180; U0 = new V(Math.cos(la) * Math.cos(lo), Math.cos(la) * Math.sin(lo), Math.sin(la)); var EA = new V(-Math.sin(lo), Math.cos(lo), 0), NO = new V().crossVectors(U0, EA); DI = NO.clone().multiplyScalar(Math.cos(az)).addScaledVector(EA, Math.sin(az)); }
   var frame = function (ph) { var c = Math.cos(ph), s = Math.sin(ph), y = U0.clone().multiplyScalar(c).addScaledVector(DI, s), x = DI.clone().multiplyScalar(c).addScaledVector(U0, -s); return { x: x, y: y, z: new V().crossVectors(x, y) }; };
-  var curV = ''; function setSite() { if (curV === P.veh) return; curV = P.veh; if (M.big) site(25.996, -97.155, 97); else site(28.56, -80.58, 43.2); var F0 = frame(0); SUNG = F0.x.clone().multiplyScalar(SUN0.x).addScaledVector(F0.y, SUN0.y).addScaledVector(F0.z, SUN0.z); }
+  var curV = ''; function setSite() { if (curV === P.veh) return; curV = P.veh; SUN0 = M.big ? new V(-.19, .77, .61).normalize() : new V(Math.cos(SE) * .5, Math.sin(SE), Math.cos(SE) * .866); if (M.big) site(25.996, -97.155, 97); else site(28.56, -80.58, 43.2); var F0 = frame(0); SUNG = F0.x.clone().multiplyScalar(SUN0.x).addScaledVector(F0.y, SUN0.y).addScaledVector(F0.z, SUN0.z); }
   setSite();
   // 背景：地球、海洋、大氣、星空都在一個著色器內逐像素計算
   var img = new Image(), tex = new THREE.Texture(img); tex.generateMipmaps = false; tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.wrapS = THREE.RepeatWrapping; img.onload = function () { tex.needsUpdate = true; }; img.src = LAND;
@@ -427,9 +427,9 @@ if (R3) (function () {
     'tau=mu<0.?38.*exp(-ht/8.)*(2.-exp(-(h-ht)/8.)):hc/(mu+.025*exp(-11.*mu));',
     'vec3 sd=normalize(G*d);vec3 sc=sd*170.;vec3 ce=floor(sc);float s=hs(ce);float sz=length(fract(sc)-.5);col=vec3(step(.985,s)*smoothstep(.42,.0,sz)*(s-.985)*66.)*exp(-tau*1.5)*(1.-.97*hc);',
     'col+=st*mix(1.,1.,h)*vec3(smoothstep(.99994,.99998,dot(d,sun))*30.+pow(gl,1800.)*2.5+pow(gl,220.)*.35);',
-    'if(h<9.&&mu>.02){float k=(9.-h)/mu;vec3 cp2=vec3((d.x*k-px)*.045,(d.z*k)*.13,3.);float ci=smoothstep(.42,.85,fb(cp2)+.12*fb(cp2*4.))*smoothstep(.02,.16,mu)*smoothstep(9.,6.,h);col+=vec3(1.,.72,.60)*ci*.55;}}',
-    'vec3 sct=1.-exp(-tau*B*1.25);float lo=exp(-h/14.);vec3 sk=mix(vec3(1.),mix(vec3(1.04,.74,.62),vec3(.55,.72,1.),smoothstep(0.,.42,mu)),lo);vec3 ins=sct*sk*day*mix(hit?.62:.95,1.02,lo)+st*sct.r*pow(gl,6.)*.75*day;',
-    'col=col*exp(-tau*B*.95)+ins;col=1.-exp(-col*1.55);gl_FragColor=vec4(pow(col,vec3(1./2.05)),1.);}'
+    'if(h<9.&&mu>.02){float k=(9.-h)/mu;vec3 cp2=vec3((d.x*k-px)*.045,(d.z*k)*.13,3.);float ci=smoothstep(.42,.85,fb(cp2)+.12*fb(cp2*4.))*smoothstep(.02,.16,mu)*smoothstep(9.,6.,h);col+=mix(vec3(1.,.72,.60)*.55,vec3(.5,.52,.55),smoothstep(.3,.65,sun.y))*ci;}}',
+    'float hi=smoothstep(.3,.65,sun.y);vec3 sct=1.-exp(-tau*B*1.25);float lo=exp(-h/14.);vec3 sk=mix(vec3(1.),mix(mix(vec3(1.04,.74,.62),vec3(.74,.86,1.),hi),mix(vec3(.55,.72,1.),vec3(.34,.56,1.),hi),smoothstep(0.,.42,mu)),lo);vec3 ins=sct*sk*day*mix(hit?mix(.62,.85,hi):.95,1.02,lo)+st*sct.r*pow(gl,6.)*.75*day;',
+    'if(hit)col*=mix(1.,.5,hi);col=col*exp(-tau*B*.95)+ins;col=1.-exp(-col*1.55);gl_FragColor=vec4(pow(col,vec3(1./2.05)),1.);}'
   ].join('\n') })); bm.frustumCulled = false; bg.add(bm);
 
   // 近景：以公尺為單位，被追蹤的箭節永遠在原點附近
@@ -471,8 +471,9 @@ if (R3) (function () {
   var stl = (function () { var c = document.createElement('canvas'); c.width = 256; c.height = 1024; var g = c.getContext('2d'); g.fillStyle = '#c9cdd2'; g.fillRect(0, 0, 256, 1024); for (var i = 0; i < 36; i++) { var v = 178 + 46 * hash(i); g.fillStyle = 'rgb(' + v + ',' + (v + 3) + ',' + (v + 7) + ')'; g.fillRect(0, i * 28.4, 256, 27); g.fillStyle = 'rgba(60,64,72,.5)'; g.fillRect(0, i * 28.4 + 27, 256, 1.4); } for (i = 0; i < 260; i++) { g.fillStyle = 'rgba(255,255,255,' + .1 * hash(i + 2) + ')'; g.fillRect(hash(i) * 256, hash(i + 5) * 1024, 2 + 8 * hash(i + 8), 50); } var t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; return t; })();
   var ss1 = mat(0xffffff, .38, .3, { map: stl }), tile = mat(0x1d1d22, .9), slate = mat(0x3c3f47, .55, .4);
   var k1 = new THREE.Group(), k2 = new THREE.Group(), kf = [], fl4 = []; sc.add(k1, k2);
-  add(k1, cyl(4.5, 4.5, 65.5, 56), ss1, 0, 34.2); add(k1, cyl(4.56, 4.7, 3, 56), slate, 0, 1.6); add(k1, cyl(4.3, 4.3, .3, 40), slate, 0, 67); add(k1, new THREE.TorusGeometry(4.4, .28, 8, 48), slate, 0, 72).rotation.x = Math.PI / 2;
-  for (i = 0; i < 24; i++) { a = i * TAU / 24; var rod = add(k1, box(.3, 5.4, .3), slate, 4.4 * Math.cos(a), 69.5, 4.4 * Math.sin(a)); rod.rotation.y = -a; rod.rotation.x = i & 1 ? .2 : -.2; }
+  add(k1, cyl(4.5, 4.5, 65.5, 56), ss1, 0, 34.2); add(k1, cyl(4.56, 4.7, 3, 56), slate, 0, 1.6); add(k1, cyl(4.3, 4.3, .3, 40), slate, 0, 67); add(k1, new THREE.TorusGeometry(4.4, .28, 8, 48), mat(0xc4c8ce, .35, .4), 0, 72).rotation.x = Math.PI / 2;
+  for (i = 0; i < 32; i++) { a = (Math.floor(i / 2) + (i & 1 ? .32 : -.32)) * TAU / 16; var b0 = (Math.floor(i / 2) + (i & 1 ? .08 : -.08)) * TAU / 16, pA = new V(4.45 * Math.cos(b0), 66.6, 4.45 * Math.sin(b0)), pB = new V(4.4 * Math.cos(a), 72, 4.4 * Math.sin(a)), rod = add(k1, cyl(.13, .17, pA.distanceTo(pB), 8), mat(0xc4c8ce, .35, .4)); rod.position.copy(pA).lerp(pB, .5); rod.quaternion.setFromUnitVectors(new V(0, 1, 0), pB.clone().sub(pA).normalize()); }
+  var dome = add(k1, new THREE.SphereGeometry(4.35, 32, 12, 0, TAU, 0, Math.PI / 2), mat(0x8b7f86, .35, .45), 0, 66.8); dome.scale.y = .72;
   for (i = 0; i < 4; i++) { a = i * TAU / 4 + .5; var ch = add(k1, box(1.1, 25, 1.7), ss1, 4.75 * Math.cos(a), 14, 4.75 * Math.sin(a)); ch.rotation.y = -a; } add(k1, box(.5, 60, 1), slate, 0, 34, 4.6);
   [[3, 1.1], [10, 2.5], [20, 3.95]].forEach(function (q) { for (var i = 0; i < q[0]; i++) { var a = i * TAU / q[0], o = bell(.25, .62, 1.7, gmB); o.position.set(q[1] * Math.cos(a), .5, q[1] * Math.sin(a)); k1.add(o); } });
   for (i = 0; i < 3; i++) { piv = new THREE.Group(); piv.rotation.y = i * TAU / 3 + Math.PI; k1.add(piv); fg = new THREE.Group(); fg.position.set(4.6, 60, 0); piv.add(fg); for (j = 0; j < 8; j++) add(fg, box(5.2, .9, .14), slate, 2.9, 0, (j - 3.5) * .62); for (j = 0; j < 9; j++) add(fg, box(.14, .9, 4.5), slate, .4 + j * .62, 0, 0); kf.push(fg); }
@@ -505,7 +506,7 @@ if (R3) (function () {
     var ht = back ? ss(.6, 4, rho(b[2]) * Math.pow(b[3] / 1000, 3) * 110) : 0; glow.visible = wake.visible = ht > .01 && !foc1; glow.position.copy(k2.position); glow.rotation.copy(k2.rotation); glow.material.uniforms.k.value = ht; glow.material.uniforms.tm.value = t;
     if (wake.visible) { var p0 = at(M.D, t - 1), p9 = at(M.D, t + 1), va = Math.atan2(p9[2] - p0[2], p9[1] - p0[1]), u = wake.material.uniforms; wake.position.set(k2.position.x + Math.cos(b[4]) * 24, k2.position.y + Math.sin(b[4]) * 24, 0); wake.rotation.z = va - Math.PI / 2; u.r0.value = 13; u.r1.value = 20; u.L.value = 150; u.vc.value = 1; u.k.value = .3 * ht; u.tm.value = t * .4; }
     // 機械臂：平時張開，箭體到位時合攏
-    var L = back ? M.catch2 : M.landing || 1e9, cls = ss(L - 4.5, L - .3, t), y = back ? M.hCatch2 + 37.2 : M.hCatch + 63.1; if (!back) y = mix(92, y, ss(M.sep, M.sep + 60, t)); arms.position.y = y; chop.forEach(function (o, i) { o.rotation.y = (i ? 1 : -1) * mix(.62, 0, cls); }); cable.scale.y = 146 - y; cable.position.y = (146 + y) / 2; qd.rotation.y = 1.5 * ss(-1, 3, t) * (back ? 1 : 1);
+    var L = back ? M.catch2 : M.landing || 1e9, cls = ss(L - 4.5, L - .3, t), y = back ? M.hCatch2 + 37.2 : M.hCatch + 63.1; if (!back) y = mix(114, y, ss(M.sep, M.sep + 60, t)); arms.position.y = y; chop.forEach(function (o, i) { o.rotation.y = (i ? 1 : -1) * mix(.62, 0, cls); }); cable.scale.y = 146 - y; cable.position.y = (146 + y) / 2; qd.rotation.y = 1.5 * ss(-1, 3, t) * (back ? 1 : 1);
   }
   // 發射場
   var pad = new THREE.Group(); sc.add(pad); var lat = mat(0x6d6f76, .6, .4);
@@ -536,9 +537,9 @@ if (R3) (function () {
   var pm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { k: { value: 1 }, sd: { value: new THREE.Vector2() } }, vertexShader: 'attribute vec4 c;attribute float s;uniform float k;varying vec4 w;void main(){w=c;vec4 m=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*m;gl_PointSize=min(s*k/max(-m.z,1.),480.);if(c.a<.004||-m.z<s*.25)gl_Position=vec4(2.,2.,2.,1.);}', fragmentShader: 'uniform vec2 sd;varying vec4 w;void main(){vec2 q=gl_PointCoord*2.-1.;q.y=-q.y;float r=dot(q,q);if(r>1.)discard;gl_FragColor=vec4(w.rgb*(.74+.3*dot(q,sd)),w.a*pow(1.-r,1.3));}' }), pts = new THREE.Points(pg, pm); pts.frustumCulled = false; pts.renderOrder = 3; sc.add(pts);
   function smoke(ox, oh, t) {
     var Z = M.big ? 1.9 : 1, n = 0, put = function (x, h, z, s, r, g, b, a) { s *= Z; if (n >= NP) return; pp[n * 3] = x - ox; pp[n * 3 + 1] = h - oh; pp[n * 3 + 2] = z; pz[n] = s; pc[n * 4] = r; pc[n * 4 + 1] = g; pc[n * 4 + 2] = b; pc[n * 4 + 3] = a; n++; }, i, a, k, q;
-    if (t > -2.5 && t < 70) for (i = 0; i < 210; i++) { q = -2.4 + hash(i) * 11; a = t - q; if (a < 0) continue; k = hash(i + 50) * TAU; var d = Z * (16 + 105 * hash(i + 99)) * (1 - Math.exp(-a / 5)) + a * .8; put(Math.cos(k) * d, -4 + 5 * hash(i + 7) + a * (.4 + hash(i + 8)), Math.sin(k) * d * .9, 13 + 26 * (1 - Math.exp(-a / 6)) + a * .3, 1, .9, .84, .5 * ss(0, .6, a) * (1 - ss(25, 65, a))); }
+    if (t > -2.5 && t < 70) for (i = 0; i < 210; i++) { q = -2.4 + hash(i) * 11; a = t - q; if (a < 0) continue; k = hash(i + 50) * TAU; var d = Z * (16 + 105 * hash(i + 99)) * (1 - Math.exp(-a / 5)) + a * .8; var og = M.big ? (i % 3 ? .15 : .8) * Math.exp(-a / 7) : 0; put(Math.cos(k) * d, -4 + 5 * hash(i + 7) + a * (.4 + hash(i + 8)) * Z, Math.sin(k) * d * .9, 13 + 26 * (1 - Math.exp(-a / 6)) + a * .3, 1, mix(M.big ? .95 : .9, .62, og), mix(M.big ? .94 : .84, .3, og), .5 * ss(0, .6, a) * (1 - ss(25, 65, a))); }
     var life = 34, N = 330, dt = life / N; if (t > 0 && t < 120) { k = Math.floor(t / dt); for (i = 0; i < N; i++) { q = (k - i) * dt; if (q < 0) break; a = t - q; var r = st1(q); if (r[2] > 30000) continue; var j = hash(k - i), al = Math.exp(-r[2] / 9000); put(r[1] - 10 * Z * Math.cos(r[4]) + (j - .5) * 5 * a * .5, r[2] - 10 * Z * Math.sin(r[4]) - a * 1.5, (hash(k - i + 40) - .5) * 5 * a * .5, 7 + a * 2.1, 1, .93, .88, .34 * al * ss(.04, .5, a) * (1 - a / life)); } }
-    var L = t > M.ret ? M.catch2 : M.landing || (M.splash ? 0 : M.crash); if (L && t > L - 5 && t < L + 26) for (i = 0; i < 130; i++) { q = L - 4 + hash(i) * 4.4; a = t - q; if (a < 0) continue; k = hash(i + 50) * TAU; d = (10 + 52 * hash(i + 9)) * (1 - Math.exp(-a / 2)); put((t > M.ret ? 0 : M.shipX) + Math.cos(k) * d, .5 + a * .7 * hash(i + 5), Math.sin(k) * d, 5 + 11 * (1 - Math.exp(-a / 3)), .97, .92, .9, .32 * ss(0, .4, a) * (1 - ss(4, 22, a))); }
+    var L = t > M.ret ? M.catch2 : M.landing || (M.splash ? 0 : M.crash); if (L && t > L - 5 && t < L + 26) for (i = 0; i < 130; i++) { q = L - 4 + hash(i) * 4.4; a = t - q; if (a < 0) continue; k = hash(i + 50) * TAU; d = Z * (10 + 52 * hash(i + 9)) * (1 - Math.exp(-a / 2)); put((t > M.ret ? 0 : M.shipX) + Math.cos(k) * d, .5 + a * .7 * hash(i + 5), Math.sin(k) * d, 5 + 11 * (1 - Math.exp(-a / 3)), .97, .92, .9, .32 * ss(0, .4, a) * (1 - ss(4, 22, a))); }
     var X = M.crash || M.breakup; if (X && t > X && t < X + 40) { a = t - X; r = at(M.B, X); for (i = 0; i < 120; i++) { k = hash(i) * TAU; j = hash(i + 4) * 2 - 1; d = Z * (8 + 55 * hash(i + 8)) * (1 - Math.exp(-a / 1.6)); var hf = Math.exp(-a / 3); put(r[1] + Math.cos(k) * d * .8, r[2] + 6 + Math.abs(j) * d + a, Math.sin(k) * d * .8, 9 + 22 * (1 - Math.exp(-a / 2)), mix(.2, 1.6, hf), mix(.18, .8, hf), mix(.18, .3, hf), .7 * (1 - a / 40)); } }
     for (i = n; i < NP; i++) pc[i * 4 + 3] = 0; pg.attributes.position.needsUpdate = pg.attributes.c.needsUpdate = pg.attributes.s.needsUpdate = true;
   }
@@ -602,7 +603,7 @@ if (R3) (function () {
     cam.aspect = asp; cam.updateProjectionMatrix(); var sy = y === 0 ? 105 / h : 0; cam.projectionMatrix.elements[9] = sy; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert(); u.sy.value = sy; cam.updateMatrixWorld();
     var e = cam.matrixWorld.elements; u.r.value.set(e[0], e[1], e[2]); u.up.value.set(e[4], e[5], e[6]); u.f.value.set(-e[8], -e[9], -e[10]); var tn = Math.tan(cam.fov * Math.PI / 360); u.tn.value.set(tn * asp, tn);
     var F2 = frame(ph); u.G.value.set(F2.x.x, F2.y.x, F2.z.x, F2.x.y, F2.y.y, F2.z.y, F2.x.z, F2.y.z, F2.z.z); u.sun.value.set(SUNG.dot(F2.x), SUNG.dot(F2.y), SUNG.dot(F2.z)); u.tm.value = t % 1000;
-    sunL.position.copy(u.sun.value).multiplyScalar(100); var warm = Math.exp(-hk / 14); sunL.color.setRGB(1, mix(.97, .74, warm), mix(.93, .5, warm)); sunL.intensity = mix(3.1, 2.7, warm); hemi.intensity = mix(.45, .85, warm); hemi.groundColor.setRGB(mix(.35, .5, warm), mix(.5, .42, warm), mix(.75, .4, warm));
+    sunL.position.copy(u.sun.value).multiplyScalar(100); var warm = Math.exp(-hk / 14) * (1 - ss(.3, .65, u.sun.value.y)); sunL.color.setRGB(1, mix(.97, .74, warm), mix(.93, .5, warm)); sunL.intensity = mix(M.big ? 2.5 : 3.1, 2.7, warm); hemi.intensity = mix(.45, .85, warm); hemi.groundColor.setRGB(mix(.35, .5, warm), mix(.5, .42, warm), mix(.75, .4, warm));
     pm.uniforms.k.value = h * pr / (2 * tn); tmp.copy(u.sun.value).transformDirection(cam.matrixWorldInverse); pm.uniforms.sd.value.set(tmp.x, tmp.y);
     R3.render(bg, bc); R3.clearDepth(); R3.render(sc, cam);
   }
