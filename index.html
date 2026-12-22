@@ -91,7 +91,7 @@ var RE = 6371000, MU = 3.986e14, G0 = 9.80665, OM = 5.2e-5; // OM：地球自轉
 // 兩種火箭的參數（公開或推估值）
 var VEH = {
   falcon: { S1: { dry: 25600, prop: 411000, Fsl: 7607e3, Fvac: 8227e3, isl: 283, ivac: 312, n: 9, len: 47.7 }, S2: { dry: 4000, prop: 107500, F: 981e3, isp: 348, n: 1 }, fair: 1900, sat: 575, ht: 265000, area: 21.2, apo: 122000, coast: 4, t0: 8, tp: 142, b0: 69, b1: 84, th0: 0.92 },
-  starship: { S1: { dry: 275000, prop: 3550000, Fsl: 80e6, Fvac: 86e6, isl: 327, ivac: 350, n: 33, len: 72.3 }, S2: { dry: 155000, prop: 1580000, F: 15.2e6, isp: 369, n: 6 }, fair: 0, sat: 2000, ht: 175000, area: 63.6, apo: 89500, coast: 2.5, t0: 8, tp: 135, b0: 58, b1: 70, th0: 0.94 }
+  starship: { S1: { dry: 275000, prop: 3470000, Fsl: 80e6, Fvac: 86e6, isl: 327, ivac: 350, n: 33, len: 72.3 }, S2: { dry: 150000, prop: 1580000, F: 16e6, isp: 369, n: 6 }, fair: 0, sat: 2000, ht: 175000, area: 63.6, apo: 90000, coast: 2.5, t0: 8, tp: 135, b0: 58, b1: 70, th0: 0.92, gmax: 22.25, bp: 3.17, bd: 9, bt: 0.76 }
 };
 function rho(h) { return h > 140000 ? 0 : 1.225 * Math.exp(-h / (h < 11000 ? 8500 - h * 0.08 : 7000 + 200 * Math.min(1, (h - 11000) / 60000))); }
 function snd(h) { return h < 11000 ? 340 - 45 * h / 11000 : 295; }
@@ -127,7 +127,7 @@ function simulate(P) {
     var h = s.r - RE, k = Math.exp(-h / 8000), F0 = S1.Fvac + (S1.Fsl - S1.Fvac) * k, isp = S1.ivac + (S1.isl - S1.ivac) * k;
     var thr = t > V.b0 && t < V.b1 ? P.bucket / 100 : t < V.b0 ? V.th0 : 1, v = rel(s);
     if (s.sp > 45) { var pv = Math.atan2(v.y, v.x), prog = Math.PI / 2 - kc * Math.pow(Math.min(1, (t - V.t0) / V.tp), 0.86); p += (prog - p) * 0.05; if (pv - p > 0.07) p = pv - 0.07; if (p - pv > 0.06) p = pv + 0.06; }
-    var M = S1.dry + m1 + m2; step(s, F0 * thr, p, M, V.area * cdM(s.mach || 0));
+    var M = S1.dry + m1 + m2; if (V.gmax) thr = Math.min(thr, V.gmax * M / F0); step(s, F0 * thr, p, M, V.area * cdM(s.mach || 0));
     m1 -= F0 * thr / isp / G0 * dt; t += dt;
     if (s.q > mq) { mq = s.q; mqT = t; } if (!m1f && s.mach > 1) { m1f = 1; if (!quiet) E('mach1', t); }
     if (i++ % 4 === 0 && !quiet) rec(A, t, s, p, thr, S1.n, m1 / S1.prop);
@@ -191,10 +191,10 @@ function simulate(P) {
       var hb = b.r - RE, vb = rel(b), sb = Math.sqrt(vb.x * vb.x + vb.y * vb.y), Mb = S1.dry + m1, F = 0, x = b.th * RE, g = MU / (b.r * b.r) - b.vt * b.vt / b.r, want = Math.atan2(-vb.y, -vb.x); thrB = 0; nB = 0;
       if (hb > out.apo) out.apo = hb; if (want < 0) want += 2 * Math.PI;
       if (!done) {
-        var k = Math.min(1, Math.max(0, (tb - tSep - 1) / 13)); pb = pSep + (3.16 - pSep) * k * k * (3 - 2 * k);
-        if (!boost && tb > tSep + 8) { boost = 1; E('boostback', tb); }
+        var k = Math.min(1, Math.max(0, (tb - tSep - 1) / 13)); pb = pSep + (V.bp - pSep) * k * k * (3 - 2 * k);
+        if (!boost && tb > tSep + V.bd) { boost = 1; E('boostback', tb); }
         var tf = (vb.y + Math.sqrt(Math.max(0, vb.y * vb.y + 2 * g * hb))) / g, px = x + vb.x * tf;
-        if (boost) { if (px > off && m1 > land) { nB = tb < tSep + 34 ? 33 : 13; if (tb < tSep + 13) nB = 13; thrB = 0.8; F = F1 * nB * thrB; } else { done = 1; out.miss = px - off; E('boostEnd', tb); } }
+        if (boost) { if (px > off && m1 > land) { var dv = (px - off) / tf; nB = tb < tSep + V.bd + 3 ? 13 : dv > 420 ? 33 : dv > 70 ? 13 : 5; thrB = V.bt; F = F1 * nB * thrB; } else { done = 1; out.miss = px - off; E('boostEnd', tb); } }
       } else {
         if (m1 > 73000) m1 -= 3000 * dt; /* 多餘推進劑排放 */ var w = vb.y < 0 && hb < 60000 ? want : 1.75; pb += Math.max(-0.006, Math.min(0.006, w - pb)) * (hb > 60000 ? 0.7 : 1);
       }
@@ -236,7 +236,7 @@ function simulate(P) {
     var X = d.th * RE; D.forEach(function (q) { q[1] -= X; }); out.vTouch2 = d.sp; d.th = 0; d.r = RE + hc; d.sp = d.q = d.mach = 0; d.acc = 1; rec(D, td + 0.01, d, Math.PI / 2, 0, 0, Math.max(0, prop / S2.prop)); out.D = D; E('catch2', td); out.end = td + 16;
   }
   out.A = A; out.B = B; out.C = C; out.end = out.orbit ? out.net + 60 : Math.max(t, tb + 15);
-  if (big && out.orbit) comeback();
+  if (big && out.orbit && !P.fit) comeback();
   ev.sort(function (x, y) { return x.t - y.t; });
   return out;
 }
@@ -266,7 +266,7 @@ var INFO = {
   breakup: ['再入時解體', '再入燃燒太短，速度過高，箭體承受不住熱與氣動力。請多留一些回收燃料。'],
   seco: ['進入軌道 SECO', '第二節關機，時速約 2 萬 7 千公里。這裡已在大氣層之上，衛星靠速度繞著地球落而不墜。'],
   hotstage: ['熱分離', '助推器還留幾具引擎運轉，飛船的六具引擎就先點火，直接把兩節推開，過程中推力不中斷。'],
-  boostback: ['折返點火', '助推器翻轉，引擎朝前猛力反推，抵銷往外海的速度，掉頭飛回發射場。'],
+  boostback: ['折返點火', '助推器翻轉後猛力反推，抵銷往外海的速度，掉頭飛回發射場。引擎從 33 具逐步減到 13 具、5 具。'],
   boostEnd: ['滑行返航', '折返燃燒結束。助推器越過最高點後落向發射塔，由三片格柵翼修正方向。'],
   catch1: ['筷子夾住助推器', '塔上兩支機械臂合攏，托住箭體上方的受力點。助推器不需要著陸腳，可以省下重量，也能直接放回發射台。'],
   crash1: ['夾取失敗', '減速不足，助推器未能停在機械臂之間。請調整回收燃料。'],
@@ -479,8 +479,9 @@ if (R3) (function () {
   for (i = 0; i < 3; i++) { piv = new THREE.Group(); piv.rotation.y = i * TAU / 3 + Math.PI; k1.add(piv); fg = new THREE.Group(); fg.position.set(4.6, 60, 0); piv.add(fg); for (j = 0; j < 8; j++) add(fg, box(5.2, .9, .14), slate, 2.9, 0, (j - 3.5) * .62); for (j = 0; j < 9; j++) add(fg, box(.14, .9, 4.5), slate, .4 + j * .62, 0, 0); kf.push(fg); }
   [1, -1].forEach(function (k) { add(k1, box(1.3, .8, 1.2), slate, 0, 63.6, k * 4.9); add(k2, box(1.2, .7, 1.1), slate, 0, 37.6, k * 4.8); });
   // 飛船：迎風面（+x）鋪隔熱磚，背風面為不鏽鋼
-  var np = []; for (i = 0; i <= 20; i++) { a = i / 20; np.push(new THREE.Vector2(4.5 * Math.pow(Math.max(0, 1 - Math.pow(a, 2.1)), .62), 37 + a * 15)); } var prof = [new THREE.Vector2(4.5, 0)].concat(np);
-  add(k2, new THREE.LatheGeometry(prof, 56), ss1); add(k2, new THREE.LatheGeometry(prof.map(function (p) { return new THREE.Vector2(p.x + .06, p.y); }), 32, -.05, Math.PI + .1), tile); add(k2, cyl(4.3, 4.3, .3, 40), slate, 0, .3);
+  var np = []; for (i = 0; i <= 20; i++) { a = i / 20; np.push(new THREE.Vector2(4.5 * Math.pow(Math.max(0, 1 - Math.pow(a, 2.1)), .62), 37 + a * 15)); } var prof = []; for (i = 0; i < 49; i++) prof.push(new THREE.Vector2(4.5, i * 37 / 49)); prof = prof.concat(np);
+  var hexT = (function () { var c = document.createElement('canvas'); c.width = 192; c.height = 333; var g = c.getContext('2d'); g.fillStyle = '#26262c'; g.fillRect(0, 0, 192, 333); var R = 32, w = R * Math.sqrt(3); g.scale(192 / (w * 3), 333 / (R * 6)); for (var y = -1; y < 6; y++) for (var x = -1; x < 5; x++) { var cx = (x + (y & 1 ? .5 : 0)) * w, cy = y * R * 1.5, v = 30 + 14 * hash(((x + 3) % 3) * 7 + ((y + 4) % 4) * 13); g.beginPath(); for (var i = 0; i < 6; i++) { var q = i * TAU / 6 + TAU / 12; g[i ? 'lineTo' : 'moveTo'](cx + R * Math.cos(q), cy + R * Math.sin(q)); } g.closePath(); g.fillStyle = 'rgb(' + v + ',' + v + ',' + (v + 5) + ')'; g.fill(); g.strokeStyle = '#6d7078'; g.lineWidth = 2.6; g.stroke(); } var t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(4, 13); t.anisotropy = 8; return t; })(), tileH = mat(0xffffff, .85, 0, { map: hexT });
+  add(k2, new THREE.LatheGeometry(prof, 56), ss1); add(k2, new THREE.LatheGeometry(prof.map(function (p) { return new THREE.Vector2(p.x + .06, p.y); }), 32, -.05, Math.PI + .1), tileH); add(k2, cyl(4.3, 4.3, .3, 40), slate, 0, .3);
   var slot = add(k2, box(.3, .75, 7.2), mat(0x050507, 1), -4.36, 33.5, 0);
   for (i = 0; i < 6; i++) { var vacE = i > 2; a = i * TAU / 3 + (vacE ? Math.PI / 3 : 0); var be = bell(vacE ? .35 : .25, vacE ? 1.25 : .62, vacE ? 2.6 : 1.7, gmS); be.position.set((vacE ? 2.9 : 1.15) * Math.cos(a), .9, (vacE ? 2.9 : 1.15) * Math.sin(a)); k2.add(be); }
   var flapG = function (pts) { var sh = new THREE.Shape(); pts.forEach(function (p, i) { sh[i ? 'lineTo' : 'moveTo'](p[0], p[1]); }); return new THREE.ExtrudeGeometry(sh, { depth: .45, bevelEnabled: false }); }, aftG = flapG([[0, 0], [5.6, .6], [5.6, 6.5], [2.4, 11.5], [0, 12.5]]), fwdG = flapG([[0, 0], [3.7, .6], [3.4, 5], [0, 9]]);
@@ -590,7 +591,7 @@ if (R3) (function () {
       cen = tgt.set(ax * cl, ay * cl, 0); if (M.big && dl) cen.y += 34 * ss(0, 50, dl); if (M.big && back && b[2] < 1200) { q = 1 - ss(100, 900, b[2]); cen.y += q * 6; } cam.fov = fov; cam.near = .5; cam.far = 40000; cam.up.set(0, 1, 0);
       var mode = ci; if (who === 2 && mode === 2 && !stack && !back) mode = 0; if (mode === 1 && t > (M.deploy || 1e9) && !back) mode = 0;
       if (mode === 1) { // 箭上攝影機，沿箭身往下看
-        var top = M.big ? (who === 2 && !stack ? 34 : 63) : who === 2 && !stack ? 7.2 : 43.5, off = M.big ? 8.4 : who === 2 && !stack ? 4.6 : 4.4, an = ua + (M.big && who === 2 && !stack ? 2.2 : .5), nx = -ay, ny = ax, ex = Math.cos(an) * off, ez = Math.sin(an) * off + .01; cam.position.set(ax * top + nx * ex, ay * top + ny * ex, ez); cam.up.set(nx * Math.cos(an), ny * Math.cos(an), Math.sin(an)); cam.fov = 78; cam.near = .2; cam.lookAt(ax * -6 + nx * ex * .35, ay * -6 + ny * ex * .35, ez * .35);
+        var top = M.big ? (who === 2 && !stack ? 34 : 63) : who === 2 && !stack ? 7.2 : 43.5, off = M.big ? 8.4 : who === 2 && !stack ? 4.6 : 4.4, an = ua + (M.big && who === 2 && !stack ? 1.25 : .5), nx = -ay, ny = ax, ex = Math.cos(an) * off, ez = Math.sin(an) * off + .01; cam.position.set(ax * top + nx * ex, ay * top + ny * ex, ez); cam.up.set(nx * Math.cos(an), ny * Math.cos(an), Math.sin(an)); cam.fov = 78; cam.near = .2; cam.lookAt(ax * -6 + nx * ex * .35, ay * -6 + ny * ex * .35, ez * .35);
       } else if (mode === 2) {
         var land = !stack, gx = land ? M.shipX : 0; cam.position.set(gx - ox + (M.big ? 150 : land ? -70 : 60) + ua * 60, -oh + (land && !M.big ? 6 : 3) + ue * 60, M.big ? 420 : land ? 105 : 330); dist = cam.position.distanceTo(cen); cam.fov = clamp(2 * Math.atan(L * .85 / Math.min(1, asp * 1.2) / dist) * 57.3 * uz, .35, 55); cam.near = clamp(dist / 400, .5, 20); cam.far = 300000;
       } else {
