@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-Hant"><head><meta charset="utf-8">
 <title>星鏈發射模擬</title>
-<meta name="claude:search" content="可重複使用火箭的 3D 發射模擬，從倒數、最大動壓、級間分離、第一節海上平台回收，到第二節入軌部署 Starlink 衛星。使用者可以播放、拖曳時間軸、切換視角，並調整衛星數量與回收燃料後重新發射。畫面是清晨的地球與火箭，雙畫面同時追蹤兩節。Falcon 9 rocket launch simulator, booster landing.">
+<meta name="claude:search" content="可重複使用火箭的 3D 發射模擬，可選 Falcon 9 或 Starship。從倒數、最大動壓、分離、海上平台降落或發射塔筷子夾取，到入軌部署 Starlink 衛星。使用者可以播放、拖曳時間軸、切換視角，並調整衛星數量與回收燃料後重新發射。畫面是清晨的地球與火箭，雙畫面同時追蹤兩節。Falcon 9 and Starship launch simulator, Mechazilla chopsticks catch, booster landing.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="星鏈發射"><meta name="theme-color" content="#1f141c">
 <link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="apple-touch-icon.png"><link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
@@ -29,10 +29,13 @@ button svg{width:22px;height:22px;fill:currentColor}
 #txt{margin:4px 0 0;font-size:14px;line-height:1.5;max-width:44em;min-height:3em}
 .tag{position:absolute;padding:2px 10px;border-radius:6px;font-size:13px;font-weight:700;color:#1f141c;pointer-events:none;display:none}
 #tg1{background:var(--s1)}#tg2{background:var(--s2)}
+#veh{position:absolute;right:12px;top:8px;display:flex;background:rgba(31,20,28,.72);border-radius:10px}#veh button{background:none;height:44px;padding:0 10px;font-size:14px;color:var(--dim)}#veh button[aria-pressed=true]{background:var(--ink);color:#1f141c;font-weight:700}
+#top h1{height:42px}#row{flex-wrap:nowrap}#clock{white-space:nowrap}#evt{line-height:1.2}
 #msg{position:absolute;inset:auto 16px 20px;text-align:center;font-size:15px;color:#1f141c}
 </style>
 <main id="stage"><canvas id="gl" tabindex="0" aria-label="3D 火箭畫面，拖曳旋轉、雙指縮放"></canvas>
 <div id="top"><h1>星鏈發射模擬</h1><div id="row"><span id="clock" class="num">T−00:10</span><span id="evt">倒數</span></div><p id="txt">載入 3D 引擎中。</p></div>
+<div id="veh" role="group" aria-label="選擇火箭"><button data-v="falcon">Falcon 9</button><button data-v="starship">Starship</button></div>
 <span class="tag" id="tg1">第一節</span><span class="tag" id="tg2">第二節</span><div id="msg" hidden></div></main>
 <style>
 #panel{flex:none;padding:10px 16px max(10px,env(safe-area-inset-bottom));width:100%}
@@ -80,20 +83,23 @@ input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--s1);display
 <label for="bucket"><span>最大動壓時的油門</span><output id="o3" class="num"></output></label><input id="bucket" type="range" min="60" max="100" step="5" value="75">
 <div id="res" class="num" aria-live="polite"></div>
 <div class="go"><button type="button" id="close">關閉</button><button id="launch">重新發射</button></div>
-<p style="margin-top:14px">飛行由程式逐步積分重力、推力、空氣阻力算出，參數取自 Falcon 9 公開或推估數據，時間與實際任務會有差異。非 SpaceX 官方作品。</p></form></div>
+<p style="margin-top:14px">飛行由程式逐步積分重力、推力、空氣阻力算出，參數取自公開或推估數據，時間與實際任務會有差異。Starship 的衛星釋放與返航等待已加快。非 SpaceX 官方作品。</p></form></div>
 <script src="three.min.js"></script>
 <script id="sim">
 // ===== 飛行物理：平面中心重力場 + 指數大氣，全程數值積分 =====
 var RE = 6371000, MU = 3.986e14, G0 = 9.80665, OM = 5.2e-5; // OM：地球自轉在射向上的分量
-var S1 = { dry: 25600, prop: 411000, Fsl: 7607e3, Fvac: 8227e3, isl: 283, ivac: 312, n: 9, len: 47.7 };
-var S2 = { dry: 4000, prop: 107500, F: 981e3, isp: 348 };
-var FAIR = 1900, SATM = 575, HT = 265000;
+// 兩種火箭的參數（公開或推估值）
+var VEH = {
+  falcon: { S1: { dry: 25600, prop: 411000, Fsl: 7607e3, Fvac: 8227e3, isl: 283, ivac: 312, n: 9, len: 47.7 }, S2: { dry: 4000, prop: 107500, F: 981e3, isp: 348, n: 1 }, fair: 1900, sat: 575, ht: 265000, area: 21.2, apo: 122000, coast: 4, t0: 8, tp: 142 },
+  starship: { S1: { dry: 275000, prop: 3550000, Fsl: 80e6, Fvac: 86e6, isl: 327, ivac: 350, n: 33, len: 72.3 }, S2: { dry: 155000, prop: 1580000, F: 15.6e6, isp: 369, n: 6 }, fair: 0, sat: 2000, ht: 275000, area: 63.6, apo: 92000, coast: 2.5, t0: 8, tp: 135 }
+};
 function rho(h) { return h > 140000 ? 0 : 1.225 * Math.exp(-h / (h < 11000 ? 8500 - h * 0.08 : 7000 + 200 * Math.min(1, (h - 11000) / 60000))); }
 function snd(h) { return h < 11000 ? 340 - 45 * h / 11000 : 295; }
 function cdM(m) { return m < 0.8 ? 0.3 : m < 1.1 ? 0.3 + (m - 0.8) * 0.9 : Math.max(0.28, 0.57 - (m - 1.1) * 0.12); }
 function simulate(P) {
+  var V = VEH[P.veh] || VEH.falcon, S1 = V.S1, S2 = V.S2, FAIR = V.fair, SATM = V.sat, HT = V.ht, big = P.veh === 'starship';
   var dt = 0.05, ev = [], A = [], B = [], C = [], payload = P.sats * SATM;
-  var out = { P: P, ev: ev, land: false, orbit: false, maxQ: 0 };
+  var out = { P: P, V: V, big: big, ret: 1e12, ev: ev, land: false, orbit: false, maxQ: 0 };
   function E(k, t) { ev.push({ k: k, t: t }); out[k] = t; }
   function rel(s) { return { x: s.vt - OM * s.r, y: s.vr }; }
   function step(s, F, p, m, CdA) {
@@ -115,24 +121,24 @@ function simulate(P) {
     if (!quiet) E('liftoff', 0);
     ascend();
     var ge = MU / (s.r * s.r) - s.vt * s.vt / s.r, ap = s.r - RE + (s.vr > 0 ? s.vr * s.vr / (2 * ge) : -1e5);
-    if (ap > 122000) lo = kc; else hi = kc;
+    if (ap > V.apo) lo = kc; else hi = kc;
   }
   function ascend() { while (m1 > res && t < 260) {
     var h = s.r - RE, k = Math.exp(-h / 8000), F0 = S1.Fvac + (S1.Fsl - S1.Fvac) * k, isp = S1.ivac + (S1.isl - S1.ivac) * k;
     var thr = t > 69 && t < 84 ? P.bucket / 100 : t < 69 ? 0.92 : 1, v = rel(s);
-    if (s.sp > 45) { var pv = Math.atan2(v.y, v.x), prog = Math.PI / 2 - kc * Math.pow(Math.min(1, (t - 8) / 142), 0.86); p += (prog - p) * 0.05; if (pv - p > 0.07) p = pv - 0.07; if (p - pv > 0.06) p = pv + 0.06; }
-    var M = S1.dry + m1 + m2; step(s, F0 * thr, p, M, 21.2 * cdM(s.mach || 0));
+    if (s.sp > 45) { var pv = Math.atan2(v.y, v.x), prog = Math.PI / 2 - kc * Math.pow(Math.min(1, (t - V.t0) / V.tp), 0.86); p += (prog - p) * 0.05; if (pv - p > 0.07) p = pv - 0.07; if (p - pv > 0.06) p = pv + 0.06; }
+    var M = S1.dry + m1 + m2; step(s, F0 * thr, p, M, V.area * cdM(s.mach || 0));
     m1 -= F0 * thr / isp / G0 * dt; t += dt;
     if (s.q > mq) { mq = s.q; mqT = t; } if (!m1f && s.mach > 1) { m1f = 1; if (!quiet) E('mach1', t); }
-    if (i++ % 4 === 0 && !quiet) rec(A, t, s, p, thr, 9, m1 / S1.prop);
+    if (i++ % 4 === 0 && !quiet) rec(A, t, s, p, thr, S1.n, m1 / S1.prop);
   } }
   out.maxQ = mq; E('maxq', mqT); E('meco', t); out.vMeco = s.sp; out.hMeco = s.r - RE;
-  while (t < out.meco + 4) { step(s, 0, p, S1.dry + m1 + m2, 6); t += dt; if (i++ % 4 === 0) rec(A, t, s, p, 0, 0, m1 / S1.prop); }
-  E('sep', t); var pSep = p, tSep = t; out.pSep = pSep;
+  while (t < out.meco + V.coast) { var Fh = big ? 3 * S1.Fvac / 33 * 0.5 : 0; m1 -= Fh / S1.ivac / G0 * dt; step(s, Fh, p, S1.dry + m1 + m2, 6); t += dt; if (i++ % 4 === 0) rec(A, t, s, p, big ? 0.5 : 0, big ? 3 : 0, m1 / S1.prop); }
+  E(big ? 'hotstage' : 'sep', t); out.sep = t; var pSep = p, tSep = t; out.pSep = pSep;
   // --- 第一節：翻轉、再入點火、著艦點火 ---
   var b = { r: s.r, th: s.th, vr: s.vr - 0.8 * Math.sin(p), vt: s.vt - 0.8 * Math.cos(p) }, tb = t, mode = 0, i2 = 0, pb = p, up = 1, thrB = 0, nB = 0, burn = false, keep = 6200;
   out.apo = 0;
-  while (tb < 900) {
+  if (big) heavy(); else while (tb < 900) {
     var hb = b.r - RE, vb = rel(b), sb = Math.sqrt(vb.x * vb.x + vb.y * vb.y), kb = Math.exp(-hb / 8000), Mb = S1.dry + m1, want = Math.atan2(-vb.y, -vb.x);
     if (hb > out.apo) out.apo = hb;
     if (want < 0) want += 2 * Math.PI; if (want > 2.75) want = 2.75;
@@ -156,15 +162,15 @@ function simulate(P) {
     if (i2++ % 4 === 0) rec(B, tb, b, pb, thrB, nB, m1 / S1.prop);
     if (b.r <= RE) { b.r = RE; break; }
   }
-  out.vTouch = b.sp; out.fuelLeft = m1; out.shipX = b.th * RE;
-  if (!burn) { out.land = b.sp < 7; E(out.land ? 'landing' : 'crash', tb); }
-  b.sp = 0; b.q = 0; b.mach = 0; b.acc = 1; if (!burn) rec(B, tb + 0.01, b, Math.PI / 2, 0, 0, m1 / S1.prop);
+  if (!big) { out.vTouch = b.sp; } out.fuelLeft = m1; out.shipX = b.th * RE;
+  if (!burn && !big) { out.land = b.sp < 7; E(out.land ? 'landing' : 'crash', tb); }
+  b.sp = 0; b.q = 0; b.mach = 0; b.acc = 1; if (!burn && !big) rec(B, tb + 0.01, b, Math.PI / 2, 0, 0, m1 / S1.prop);
   // --- 第二節：線性正切導引到圓軌道 ---
   var L = S1.len, o = { r: s.r + L * Math.sin(p), th: s.th + L * Math.cos(p) / RE, vr: s.vr + 1.5 * Math.sin(p), vt: s.vt + 1.5 * Math.cos(p) }, mp = S2.prop, ms = m2 - S2.prop, i3 = 0, ve = S2.isp * G0, on = 0, fairing = 0, p2 = p; t = tSep;
   while (t < 1500) {
     var h2 = o.r - RE, F2 = 0, rT = RE + HT, vT = Math.sqrt(MU / rT);
-    if (!on && t > tSep + 7) { on = 1; E('ses', t); }
-    if (!fairing && h2 > 108000) { fairing = 1; ms -= FAIR; E('fairing', t); }
+    if (!on && t > tSep + (big ? 0 : 7)) { on = 1; if (big) out.ses = t; else E('ses', t); }
+    if (!big && !fairing && h2 > 108000) { fairing = 1; ms -= FAIR; E('fairing', t); }
     if (on === 1) {
       var a = S2.F / (ms + mp), dv = Math.max(1, vT - o.vt), T = Math.max(6, ve / a * (1 - Math.exp(-dv * 1.02 / ve)));
       var ar = 6 * (rT - o.r) / (T * T) - 4 * o.vr / T + MU / (o.r * o.r) - o.vt * o.vt / o.r;
@@ -173,12 +179,64 @@ function simulate(P) {
       else if (mp <= 0) { on = 2; E('noorbit', t); }
       else { F2 = S2.F; mp -= F2 / ve * dt; }
     }
-    if (on === 2) { p2 += (0 - p2) * 0.001; if (t > (out.seco || out.noorbit) + (out.orbit ? 540 : 60)) break; }
-    step(o, F2, p2, ms + mp, h2 < 120000 ? 8 : 0); t += dt;
-    if (i3++ % 4 === 0) rec(C, t, o, p2, F2 ? 1 : 0, F2 ? 1 : 0, Math.max(0, mp / S2.prop));
+    if (on === 2) { p2 += (0 - p2) * 0.001; if (t > (out.seco || out.noorbit) + (out.orbit ? (big ? 355 + P.sats * 4 + 90 : 540) : 60)) break; }
+    step(o, F2, p2, ms + mp, h2 < 120000 ? V.area * 0.4 : 0); t += dt;
+    if (i3++ % 4 === 0) rec(C, t, o, p2, F2 ? 1 : 0, F2 ? S2.n : 0, Math.max(0, mp / S2.prop));
   }
-  if (out.orbit) { E('deploy', out.seco + 355); E('solar', out.seco + 440); E('net', out.seco + 540); }
+  if (out.orbit) { E('deploy', out.seco + 355); E('solar', out.seco + (big ? 365 + P.sats * 4 : 440)); E('net', out.seco + (big ? 355 + P.sats * 4 + 90 : 540)); }
+  // --- 超重型助推器：折返點火、回到發射塔，由機械臂夾住 ---
+  function heavy() {
+    var F1 = S1.Fvac / 33, land = 65000, boost = 0, done = 0, c1 = 0, hc = out.hCatch = 25, vx, vy, off = -2000;
+    while (tb < 900) {
+      var hb = b.r - RE, vb = rel(b), sb = Math.sqrt(vb.x * vb.x + vb.y * vb.y), Mb = S1.dry + m1, F = 0, x = b.th * RE, g = MU / (b.r * b.r) - b.vt * b.vt / b.r, want = Math.atan2(-vb.y, -vb.x); thrB = 0; nB = 0;
+      if (hb > out.apo) out.apo = hb; if (want < 0) want += 2 * Math.PI;
+      if (!done) {
+        var k = Math.min(1, Math.max(0, (tb - tSep - 1) / 13)); pb = pSep + (3.16 - pSep) * k * k * (3 - 2 * k);
+        if (!boost && tb > tSep + 8) { boost = 1; E('boostback', tb); }
+        var tf = (vb.y + Math.sqrt(Math.max(0, vb.y * vb.y + 2 * g * hb))) / g, px = x + vb.x * tf;
+        if (boost) { if (px > off && m1 > land) { nB = tb < tSep + 34 ? 33 : 13; if (tb < tSep + 13) nB = 13; thrB = 0.8; F = F1 * nB * thrB; } else { done = 1; out.miss = px - off; E('boostEnd', tb); } }
+      } else {
+        if (m1 > 73000) m1 -= 3000 * dt; /* 多餘推進劑排放 */ var w = vb.y < 0 && hb < 60000 ? want : 1.75; pb += Math.max(-0.006, Math.min(0.006, w - pb)) * (hb > 60000 ? 0.7 : 1);
+      }
+      var cda = 63.6 * (0.75 + 0.6 * Math.min(1, Math.max(0, (b.mach || 0) - 0.7) * 1.6)), dB = 0.5 * rho(hb) * sb * sb * cda / Mb, hh = hb - hc;
+      if (done === 1 && hb < 5000 && vb.y < 0) { var a13 = 13 * F1 * 0.92 / Mb; if (vb.y * vb.y / (2 * Math.max(1, hh - 110)) + G0 - 0.5 * dB > a13 * 0.62) { done = 2; E('landburn', tb); } }
+      if (done >= 2 && m1 > 0) {
+        var tgt = done === 2 ? 110 : 0, vt = done === 2 ? 26 : 0.8, h3 = Math.max(0.3, hh - tgt), ay = (vb.y * vb.y - vt * vt) / (2 * h3) + G0; if (-vb.y < vt) ay = G0 * 0.9;
+        if (done === 2 && (hh < 125 || -vb.y < 30)) done = 3;
+        var ax = Math.max(-0.3 * ay, Math.min(0.3 * ay, -vb.x * 0.5)); nB = done === 2 ? 13 : 3; var fm = F1 * 0.92 * nB; thrB = Math.min(1, Math.max(0.3, Mb * Math.sqrt(ax * ax + ay * ay) / fm)); F = fm * thrB; pb += (Math.atan2(ay, ax) - pb) * 0.05;
+      }
+      m1 = Math.max(0, m1 - F / (S1.isl + 15) / G0 * dt); step(b, F, pb, Mb, vb.y < 0 || hb < 60000 ? cda : 20);
+      if (done && hb < 45000 && vb.y < 0) { var ex = out.miss > 3000 ? 0 : -x / Math.max(12, hh / Math.max(60, -vb.y)) - vb.x; b.vt += Math.max(-1, Math.min(1, ex / 15)) * Math.min(12, 0.4 * dB) * dt; }
+      tb += dt; if (i2++ % 4 === 0) rec(B, tb, b, pb, thrB, nB, m1 / S1.prop);
+      if (b.r - RE <= (out.miss > 3000 ? 0 : hc) || (done === 3 && -rel(b).y < 1 && hh < 1.5)) break;
+    }
+    out.vTouch = b.sp; out.missX = b.th * RE; out.land = out.miss < 3000 && b.sp < 7 && m1 > 0; if (out.land) { out.landing = tb; E('catch1', tb); } else { out.crash = tb; E(out.miss >= 3000 ? 'splash' : 'crash1', tb); }
+    // 最後數十公尺的橫向誤差平滑併入下降段，讓箭體對準機械臂
+    var t0 = out.boostEnd || tb, X = out.missX; if (out.miss < 3000) { B.forEach(function (q) { var k = Math.min(1, Math.max(0, (q[0] - t0) / (tb - 25 - t0))); q[1] -= X * k * k * (3 - 2 * k); }); b.th = 0; }
+    out.shipX = b.th * RE; b.sp = b.q = b.mach = 0; b.acc = 1; if (out.land) b.r = RE + hc; rec(B, tb + 0.01, b, Math.PI / 2, 0, 0, m1 / S1.prop);
+  }
+  // --- 飛船返航：再入、腹部朝下減速、翻轉、第二次夾取 ---
+  function comeback() {
+    var D = [], hc = out.hCatch2 = 51, m = S2.dry + 38000, d = { r: RE + 115000, th: 0, vt: 7650, vr: -150 }, td = out.net + 60, i = 0, sub = 0, fl = 0, p = 1.1, T0, prop = 34000; out.ret = td; E('reentry', td);
+    while (td < out.ret + 3000) {
+      var h = d.r - RE, v = rel(d), sp = Math.sqrt(v.x * v.x + v.y * v.y), M = d.mach || 9, ma = Math.min(1, M / 3), A = 480 * (1.15 + 0.25 * ma), D0 = 0.5 * rho(h) * sp * sp * A / m, fp = Math.atan2(v.y, v.x), thr = 0, n = 0;
+      if (!sub && M < 1) { sub = 1; E('belly', td); }
+      if (!fl) {
+        var sink = h > 70000 ? 130 : h > 45000 ? 75 : 160, cl = Math.max(-0.5, Math.min(1, (-v.y - sink) / 70)) * 0.42 * Math.min(1, M / 1.5), aoa = 1.12 + (1.571 - 1.12) * (1 - Math.min(1, M / 2.5)); p += (fp + aoa - p) * 0.02;
+        step(d, 0, p, m, A); d.vr += cl * D0 * dt * Math.cos(fp); d.vt -= cl * D0 * dt * Math.sin(fp);
+        if (sub && h - hc < 620) { fl = 1; T0 = td; E('flip', td); }
+      } else {
+        var u = Math.min(1, (td - T0) / 5), hh = Math.max(0.3, h - hc), ay = (v.y * v.y - 0.6) / (2 * hh) + G0, ax = -v.x * 0.35; if (-v.y < 0.9) ay = G0 * 0.9;
+        var e = u * u * (3 - 2 * u); p = (Math.PI / 2 + 0.16 * Math.sin(Math.PI * Math.min(1, (td - T0 - 2.5) / 6)) * (td - T0 > 2.5 && td - T0 < 8.5 ? 1 : 0)) * e; n = 3; var ac = ay - G0 * 0; thr = Math.min(1, m * ay / (3 * 2.45e6)); prop -= thr * 3 * 2.45e6 / 340 / G0 * dt;
+        step(d, 0, p, m, 0); d.vr += ac * dt; d.vt += ax * dt;
+      }
+      td += dt; if (i++ % (h > 30000 ? 20 : 4) === 0) rec(D, td, d, p, thr, n, Math.max(0, prop / S2.prop));
+      if (fl && (d.r - RE <= hc || (h - hc < 1.2 && -v.y < 1))) break;
+    }
+    var X = d.th * RE; D.forEach(function (q) { q[1] -= X; }); out.vTouch2 = d.sp; d.th = 0; d.r = RE + hc; d.sp = d.q = d.mach = 0; d.acc = 1; rec(D, td + 0.01, d, Math.PI / 2, 0, 0, Math.max(0, prop / S2.prop)); out.D = D; E('catch2', td); out.end = td + 16;
+  }
   out.A = A; out.B = B; out.C = C; out.end = out.orbit ? out.net + 60 : Math.max(t, tb + 15);
+  if (big && out.orbit) comeback();
   ev.sort(function (x, y) { return x.t - y.t; });
   return out;
 }
@@ -190,7 +248,7 @@ var $ = function (i) { return document.getElementById(i); }, TAU = Math.PI * 2;
 var clamp = function (x, a, b) { return x < a ? a : x > b ? b : x; }, mix = function (a, b, k) { return a + (b - a) * k; };
 var ss = function (a, b, x) { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
 var hash = function (n) { n = Math.sin(n * 127.1 + 3.7) * 43758.5453; return n - Math.floor(n); };
-var LAND = 'data:image/png;base64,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';
+var LAND = 'data:image/png;base64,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';
 var INFO = {
   count: ['倒數', '推進劑加注完成，火箭改用內部電源。九具引擎即將點火。'],
   liftoff: ['起飛', '九具引擎全開，推力約 700 噸，托起約 550 噸的火箭。'],
@@ -207,13 +265,25 @@ var INFO = {
   crash: ['硬著艦', '燃料不夠把速度減完，第一節撞上平台。請在設定裡多留一些回收燃料。'],
   breakup: ['再入時解體', '再入燃燒太短，速度過高，箭體承受不住熱與氣動力。請多留一些回收燃料。'],
   seco: ['進入軌道 SECO', '第二節關機，時速約 2 萬 7 千公里。這裡已在大氣層之上，衛星靠速度繞著地球落而不墜。'],
+  hotstage: ['熱分離', '助推器還留幾具引擎運轉，飛船的六具引擎就先點火，直接把兩節推開，過程中推力不中斷。'],
+  boostback: ['折返點火', '助推器翻轉，引擎朝前猛力反推，抵銷往外海的速度，掉頭飛回發射場。'],
+  boostEnd: ['滑行返航', '折返燃燒結束。助推器越過最高點後落向發射塔，由三片格柵翼修正方向。'],
+  catch1: ['筷子夾住助推器', '塔上兩支機械臂合攏，托住箭體上方的受力點。助推器不需要著陸腳，可以省下重量，也能直接放回發射台。'],
+  crash1: ['夾取失敗', '減速不足，助推器未能停在機械臂之間。請調整回收燃料。'],
+  splash: ['放棄夾取，落海', '折返燃料不夠，飛不回發射塔，助推器改落在外海。請多留一些回收燃料。'],
+  reentry: ['飛船重返大氣', '在軌道停留約一天後離軌。飛船抬高機鼻，用隔熱磚那一面承受高溫，靠空氣阻力減速。'],
+  belly: ['腹部朝下滑翔', '速度降到音速以下。飛船水平下墜，四片襟翼像跳傘員的手腳一樣保持平衡。'],
+  flip: ['翻轉點火', '離塔頂不遠時，三具引擎點火，把飛船從水平甩成直立，同時煞住下墜。'],
+  catch2: ['筷子夾住飛船', '同一座塔再夾住飛船。兩節都回收，檢查加注後就能再次疊起來發射。'],
   noorbit: ['未能入軌', '第二節燃料用完，速度仍不足。請減少衛星，或少留一點回收燃料。'],
   deploy: ['部署 Starlink', '整疊衛星同時釋放，靠微小的速度差慢慢散開，排成一列。'],
   solar: ['展開太陽能板', '每顆衛星展開兩片太陽能板，開始供電並校正姿態。'],
   net: ['升軌與組網', '離子推進器用數週把衛星從約 265 公里推到 550 公里，沿軌道分散。橘色是這批，淡色是示意的既有星座。']
 };
-var P = { sats: 23, reserve: 5, bucket: 75 };
-try { var sv = JSON.parse(localStorage.getItem('starlaunch')); if (sv && sv.sats) P = sv; } catch (e) {}
+var BIG = { landburn: ['夾取點火', '13 具引擎重新點火急煞，再縮減到中央 3 具，慢慢靠向發射塔，對準張開的機械臂。'], liftoff: ['起飛', '33 具甲烷引擎全開，推力約 7,500 噸，托起約 5,600 噸的火箭。'], mach1: INFO.mach1, meco: ['多數引擎關機', '助推器關掉大部分引擎，留下的推進劑用來飛回發射塔。'], count: ['倒數', '液氧與液態甲烷加注完成，塔上的機械臂已張開。33 具引擎即將點火。'], deploy: ['部署 Starlink V3', '飛船側面打開一道窄縫，把扁平衛星一片一片推出去。實際約需 40 分鐘，這裡加快播放。'], solar: ['展開太陽能板', '衛星離開飛船後展開太陽能板，開始供電並校正姿態。'], seco: ['進入軌道 SECO', '飛船六具引擎關機，時速約 2 萬 7 千公里，高度約 275 公里。'], net: ['升軌與組網', '衛星用自己的推進器升到運作軌道，沿軌道分散。橘色是這批，淡色是示意的既有星座。'] };
+var DEF = { falcon: { veh: 'falcon', sats: 23, reserve: 5, bucket: 75 }, starship: { veh: 'starship', sats: 24, reserve: 12, bucket: 75 } }, P = DEF.starship;
+function info(k) { return (M.big && BIG[k]) || INFO[k]; }
+try { var sv = JSON.parse(localStorage.getItem('starlaunch')); if (sv && sv.sats && DEF[sv.veh]) P = sv; } catch (e) {}
 var hot = window.claude && window.claude.hot, M = simulate(P), T = -10, playing = !matchMedia('(prefers-reduced-motion:reduce)').matches, rates = [0, 1, 2, 5, 20], ri = 0, curRate = 1, cams = ['追蹤', '機載', '地面'], ci = 0;
 if (hot && hot.data && hot.data.P) { P = hot.data.P; M = simulate(P); T = hot.data.T; playing = false; }
 
@@ -225,46 +295,55 @@ function at(a, t) {
 }
 var PAD = [0, 0, 0, 0, Math.PI / 2, 0, 0, 1, 0, 0, 1];
 function st1(t) {
-  if (t < 0) { var r = PAD.slice(); if (t > -2.5) { r[5] = ss(-2.5, -.5, t); r[6] = 9; } return r; }
+  if (t < 0) { var r = PAD.slice(); if (t > -2.5) { r[5] = ss(-2.5, -.5, t); r[6] = M.V.S1.n; } return r; }
   if (t <= M.sep) return at(M.A, t);
-  var b = at(M.B, t).slice(), k = 15 * (1 - ss(M.sep + 90, M.sep + 170, t)); // 以質心為翻轉中心
+  var b = at(M.B, t).slice(), k = (M.big ? 27 : 15) * (1 - ss(M.sep + 90, M.sep + 170, t)); // 以質心為翻轉中心
   b[1] += k * (Math.cos(M.pSep) - Math.cos(b[4])); b[2] += k * (Math.sin(M.pSep) - Math.sin(b[4])); return b;
 }
 function st2(t) {
-  if (t <= M.sep) { var a = st1(t).slice(); a[1] += S1.len * Math.cos(a[4]); a[2] += S1.len * Math.sin(a[4]); a[5] = 0; a[6] = 0; a[7] = 1; return a; }
-  return at(M.C, t);
+  if (t <= M.sep) { var a = st1(t).slice(); a[1] += M.V.S1.len * Math.cos(a[4]); a[2] += M.V.S1.len * Math.sin(a[4]); a[5] = 0; a[6] = 0; a[7] = 1; return a; }
+  return t >= M.ret ? at(M.D, t) : at(M.C, t);
 }
+function inNet(t) { return M.net && t > M.net && t < M.ret; }
 
 // ---------- 介面 ----------
-(function () {
+var EL;
+function buildHud() {
   var o = '<circle class="off" cx="22" cy="22" r="5.2"/>'; for (var i = 0; i < 8; i++) o += '<circle class="off" cx="' + (22 + 15 * Math.cos(i * TAU / 8 + .39)).toFixed(1) + '" cy="' + (22 + 15 * Math.sin(i * TAU / 8 + .39)).toFixed(1) + '" r="5.2"/>';
+  var ring = function (n, R, q) { var z = ''; for (var i = 0; i < n; i++) z += '<circle class="off" cx="' + (22 + R * Math.cos(i * TAU / n)).toFixed(1) + '" cy="' + (22 + R * Math.sin(i * TAU / n)).toFixed(1) + '" r="' + q + '"/>'; return z; }, o2 = '<circle class="off" cx="22" cy="22" r="15"/>';
+  if (M.big) { o = ring(3, 4, 2.6) + ring(10, 11.3, 2.6) + ring(20, 19, 2.6); o2 = ring(3, 6, 4.4) + '<g transform="rotate(60 22 22)">' + ring(3, 14, 6.4) + '</g>'; }
   var f = function (n, g) { return '<svg viewBox="0 0 44 44" aria-hidden="true">' + g + '</svg><b>' + n + '</b><span class="v num"><span class="a">0</span> <small>km/h</small></span><span class="h num"></span><div class="bar"><i></i></div>'; };
-  $('s1').innerHTML = f('第一節', o); $('s2').innerHTML = f('第二節', '<circle class="off" cx="22" cy="22" r="15"/>');
-})();
-var EL = [$('s1'), $('s2')].map(function (e) { return { v: e.querySelector('.a'), h: e.querySelector('.h'), c: e.querySelectorAll('circle'), b: e.querySelector('i'), n: -1 }; });
+  $('s1').innerHTML = f(M.big ? '助推器' : '第一節', o); $('s2').innerHTML = f(M.big ? '飛船' : '第二節', o2);
+  $('tg1').textContent = M.big ? '助推器' : '第一節'; $('tg2').textContent = M.big ? '飛船' : '第二節';
+  document.querySelectorAll('#veh button').forEach(function (b) { b.setAttribute('aria-pressed', b.dataset.v === P.veh); });
+  EL = [$('s1'), $('s2')].map(function (e) { return { v: e.querySelector('.a'), h: e.querySelector('.h'), c: e.querySelectorAll('circle'), b: e.querySelector('i'), n: -1 }; });
+}
+buildHud();
+document.querySelectorAll('#veh button').forEach(function (b) { b.addEventListener('click', function () { if (b.dataset.v !== P.veh) launch(simulate(DEF[b.dataset.v])); }); });
+function launch(o) { M = o; P = M.P; try { localStorage.setItem('starlaunch', JSON.stringify(P)); } catch (x) {} $('sheet').hidden = true; buildHud(); seek(-10); buildTL(); lastK = ''; ua = 0; ue = 0; uz = 1; setPlay(true); }
 function tele(E, r) {
   E.v.textContent = Math.round(r[3] * 3.6).toLocaleString('en-US'); var h = Math.max(0, r[2]) / 1000;
   E.h.textContent = '高度 ' + (h < 10 ? h.toFixed(2) : h.toFixed(0)) + ' km'; E.b.style.transform = 'scaleX(' + r[7].toFixed(3) + ')';
-  var n = r[5] > .02 ? r[6] : 0; if (n !== E.n) { E.n = n; for (var i = 0; i < E.c.length; i++) { var on = n >= 9 || (n === 1 && i === 0) || (n === 3 && (i === 0 || i === 1 || i === 5)); E.c[i].setAttribute('class', on ? 'on' : 'off'); } }
+  var n = r[5] > .02 ? r[6] : 0; if (n !== E.n) { E.n = n; for (var i = 0; i < E.c.length; i++) { var on = M.big ? i < n : n >= 9 || (n === 1 && i === 0) || (n === 3 && (i === 0 || i === 1 || i === 5)); E.c[i].setAttribute('class', on ? 'on' : 'off'); } }
 }
 function curEv() { var c = null; M.ev.forEach(function (e) { if (e.t <= T) c = e; }); return c; }
 var two = function (n) { n = Math.floor(n); return (n < 10 ? '0' : '') + n; }, lastK = '';
 function hud() {
   var a = Math.abs(T), e = curEv(), k = e ? e.k : 'count';
-  $('clock').textContent = M.net && T > M.net ? '第 ' + Math.round((T - M.net) * .8) + ' 天' : (T < 0 ? 'T−' : 'T+') + two((T < 0 ? Math.ceil(a) : a) / 60) + ':' + two((T < 0 ? Math.ceil(a) : a) % 60);
-  if (k !== lastK) { lastK = k; $('evt').textContent = INFO[k][0]; $('txt').textContent = INFO[k][1]; }
+  $('clock').textContent = T >= M.ret ? (function (q) { return 'T+' + two(q / 3600) + ':' + two(q / 60 % 60) + ':' + two(q % 60); })(79200 + T - M.catch2) : inNet(T) ? '第 ' + Math.round((T - M.net) * .8) + ' 天' : (T < 0 ? 'T−' : 'T+') + two((T < 0 ? Math.ceil(a) : a) / 60) + ':' + two((T < 0 ? Math.ceil(a) : a) % 60);
+  if (k !== lastK) { lastK = k; $('evt').textContent = info(k)[0]; $('txt').textContent = info(k)[1]; }
   tele(EL[0], st1(T)); tele(EL[1], st2(T)); drawTL();
 }
 // 時間軸：兩節的高度曲線
 var tl = $('tl'), tx = tl.getContext('2d'), tlBg = document.createElement('canvas');
-var xOf = function (t) { return Math.pow(clamp((t + 10) / (M.end + 10), 0, 1), .62); }, tOf = function (x) { return Math.pow(clamp(x, 0, 1), 1 / .62) * (M.end + 10) - 10; };
+var xOf = function (t) { return Math.pow(clamp((t + 10) / (M.end + 10), 0, 1), M.big ? .55 : .62); }, tOf = function (x) { return Math.pow(clamp(x, 0, 1), 1 / (M.big ? .55 : .62)) * (M.end + 10) - 10; };
 function buildTL() {
   var d = Math.min(3, devicePixelRatio || 1), w = tl.clientWidth, h = tl.clientHeight; if (!w) return; tl.width = tlBg.width = w * d; tl.height = tlBg.height = h * d;
   var g = tlBg.getContext('2d'); g.scale(d, d); g.fillStyle = '#2d1f29'; g.fillRect(0, 0, w, h);
-  var y = function (a) { return h - 6 - Math.pow(clamp(a / 275000, 0, 1), .6) * (h - 22); };
-  M.ev.forEach(function (e) { g.fillStyle = /entry|land|crash|break/.test(e.k) ? 'rgba(255,122,89,.5)' : 'rgba(251,238,232,.28)'; g.fillRect(xOf(e.t) * w, 0, 1, h); });
+  var y = function (a) { return h - 6 - Math.pow(clamp(a / 275000, 0, 1), .6) * (h - 22) ; };
+  M.ev.forEach(function (e) { g.fillStyle = /^entry|land|crash|break|boost|catch|splash/.test(e.k) ? 'rgba(255,122,89,.5)' : 'rgba(251,238,232,.28)'; g.fillRect(xOf(e.t) * w, 0, 1, h); });
   var line = function (f, a, b, c) { g.beginPath(); for (var i = 0; i <= 160; i++) { var t = mix(a, b, i / 160); g[i ? 'lineTo' : 'moveTo'](xOf(t) * w, y(f(t)[2])); } g.strokeStyle = c; g.lineWidth = 2.5; g.lineJoin = 'round'; g.stroke(); };
-  line(st2, M.sep, M.net || M.end, '#8ed3ff'); line(st1, 0, M.B.length ? M.B[M.B.length - 1][0] : M.sep, '#ff7a59');
+  line(st2, M.sep, M.net || M.end, '#8ed3ff'); if (M.big && M.D) line(st2, M.ret, M.end, '#8ed3ff'); line(st1, 0, M.B.length ? M.B[M.B.length - 1][0] : M.sep, '#ff7a59');
   tl.setAttribute('aria-valuemax', Math.round(M.end));
 }
 function drawTL() {
@@ -285,20 +364,20 @@ $('play').addEventListener('click', function () { if (!playing && T >= M.end - .
 $('rate').addEventListener('click', function () { ri = (ri + 1) % rates.length; this.textContent = ri ? rates[ri] + '×' : '自動'; });
 $('cam').addEventListener('click', function () { ci = (ci + 1) % 3; this.textContent = cams[ci]; ua = 0; ue = 0; uz = 1; });
 // 設定
-function readP() { return { sats: +$('sats').value, reserve: +$('reserve').value, bucket: +$('bucket').value }; }
-function labels() { var p = readP(); $('o1').textContent = p.sats + ' 顆，' + (p.sats * SATM / 1000).toFixed(1) + ' 噸'; $('o2').textContent = p.reserve + '%，' + (p.reserve * 4.11).toFixed(1) + ' 噸'; $('o3').textContent = p.bucket + '%'; }
+function readP() { return { veh: P.veh, sats: +$('sats').value, reserve: +$('reserve').value, bucket: +$('bucket').value }; }
+function labels() { var p = readP(); $('o1').textContent = p.sats + ' 顆，' + (p.sats * M.V.sat / 1000).toFixed(1) + ' 噸'; $('o2').textContent = p.reserve + '%，' + (p.reserve * M.V.S1.prop / 1e5).toFixed(M.big ? 0 : 1) + ' 噸'; $('o3').textContent = p.bucket + '%'; }
 var pend = null, tm = 0;
 function forecast() {
   pend = simulate(readP()); var o = pend, c = function (n, v, k) { return '<div class="' + (k || '') + '">' + n + '<strong>' + v + '</strong></div>'; };
-  $('res').innerHTML = c('第一節回收', o.land ? '成功' : o.breakup ? '再入解體' : '硬著艦', o.land ? '' : 'bad') + c('第二節', o.orbit ? '入軌，部署 ' + o.P.sats + ' 顆' : '未能入軌', o.orbit ? '' : 'bad')
-    + c('觸地速度', o.breakup ? '無' : (o.vTouch * 3.6).toFixed(0) + ' km/h') + c('最大動壓', (o.maxQ / 1000).toFixed(1) + ' kPa') + c('分離時速', Math.round(o.vMeco * 3.6).toLocaleString('en-US') + ' km/h') + c('第二節剩餘燃料', o.orbit ? (o.s2left / 1000).toFixed(1) + ' 噸' : '0 噸');
+  $('res').innerHTML = c(o.big ? '助推器夾取' : '第一節回收', o.land ? '成功' : o.splash ? '落海' : o.crash1 ? '失敗' : o.breakup ? '再入解體' : '硬著艦', o.land ? '' : 'bad') + c(o.big ? '飛船' : '第二節', o.orbit ? '入軌，' + o.P.sats + ' 顆' : '未能入軌', o.orbit ? '' : 'bad')
+    + c(o.big ? '夾取時速' : '觸地速度', o.breakup ? '無' : (o.vTouch * 3.6).toFixed(0) + ' km/h') + c('最大動壓', (o.maxQ / 1000).toFixed(1) + ' kPa') + c('分離時速', Math.round(o.vMeco * 3.6).toLocaleString('en-US') + ' km/h') + c(o.big ? '飛船剩餘燃料' : '第二節剩餘燃料', o.orbit ? (o.s2left / 1000).toFixed(1) + ' 噸' : '0 噸');
 }
 var was = false;
-$('set').addEventListener('click', function () { was = playing; setPlay(false); ['sats', 'reserve', 'bucket'].forEach(function (k) { $(k).value = P[k]; }); labels(); forecast(); $('sheet').hidden = false; $('sats').focus(); });
+$('set').addEventListener('click', function () { was = playing; setPlay(false); $('sats').max = M.big ? 60 : 40; $('reserve').min = M.big ? 6 : 2; $('reserve').max = M.big ? 20 : 16; ['sats', 'reserve', 'bucket'].forEach(function (k) { $(k).value = P[k]; }); labels(); forecast(); $('sheet').hidden = false; $('sats').focus(); });
 function closeS() { $('sheet').hidden = true; setPlay(was); }
 $('close').addEventListener('click', closeS); $('sheet').addEventListener('click', function (e) { if (e.target === this) closeS(); }); addEventListener('keydown', function (e) { if (e.key === 'Escape' && !$('sheet').hidden) closeS(); });
 $('fm').addEventListener('input', function () { labels(); clearTimeout(tm); tm = setTimeout(forecast, 180); });
-$('fm').addEventListener('submit', function (e) { e.preventDefault(); clearTimeout(tm); forecast(); M = pend; P = M.P; try { localStorage.setItem('starlaunch', JSON.stringify(P)); } catch (x) {} $('sheet').hidden = true; seek(-10); buildTL(); lastK = ''; setPlay(true); });
+$('fm').addEventListener('submit', function (e) { e.preventDefault(); clearTimeout(tm); forecast(); launch(pend); });
 if (hot && hot.snapshot) hot.snapshot(function () { return { P: P, T: T }; });
 // 聲音
 var ac = null, ag, af, son = false;
@@ -306,7 +385,7 @@ $('snd').addEventListener('click', function () {
   son = !son; $('wv').setAttribute('d', son ? 'M16 9q2 3 0 6M18.5 6q4.500 6 0 12' : 'M16 8l5 8M21 8l-5 8');
   try { if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); var n = ac.sampleRate * 2, b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0), y = 0; for (var i = 0; i < n; i++) { y = y * .96 + (Math.random() * 2 - 1) * .12; d[i] = y; } var s = ac.createBufferSource(); s.buffer = b; s.loop = true; af = ac.createBiquadFilter(); af.type = 'lowpass'; ag = ac.createGain(); ag.gain.value = 0; s.connect(af); af.connect(ag); ag.connect(ac.destination); s.start(); } ac.resume(); } catch (e) {}
 });
-function sound(a, b) { if (!ac) return; var l = Math.max(a[5] * Math.sqrt(a[6] / 9) * (.25 + .75 * Math.exp(-a[2] / 15000)), b[5] * .16); ag.gain.setTargetAtTime(son && playing ? l * .9 : 0, ac.currentTime, .1); af.frequency.setTargetAtTime(180 + 700 * l, ac.currentTime, .1); }
+function sound(a, b) { if (!ac) return; var l = Math.max(a[5] * Math.sqrt(a[6] / M.V.S1.n) * (.25 + .75 * Math.exp(-a[2] / 15000)), b[5] * .16); ag.gain.setTargetAtTime(son && playing ? l * .9 : 0, ac.currentTime, .1); af.frequency.setTargetAtTime(180 + 700 * l, ac.currentTime, .1); }
 
 // ---------- 3D ----------
 var cv = $('gl'), R3 = null, ua = 0, ue = 0, uz = 1;
@@ -315,9 +394,10 @@ var draw3 = function () {};
 if (R3) (function () {
   var V = THREE.Vector3; R3.outputEncoding = THREE.sRGBEncoding; R3.toneMapping = THREE.ACESFilmicToneMapping; R3.toneMappingExposure = 1.05; R3.autoClear = false; R3.setScissorTest(true);
   // 地理座標：發射場與射向（傾角 53 度）
-  var la = 28.56 * Math.PI / 180, lo = -80.58 * Math.PI / 180, az = 43.2 * Math.PI / 180, U0 = new V(Math.cos(la) * Math.cos(lo), Math.cos(la) * Math.sin(lo), Math.sin(la)), EA = new V(-Math.sin(lo), Math.cos(lo), 0), NO = new V().crossVectors(U0, EA), DI = NO.clone().multiplyScalar(Math.cos(az)).addScaledVector(EA, Math.sin(az));
+  var U0, DI, SUNG; var SE = .25, SUN0 = new V(Math.cos(SE) * .5, Math.sin(SE), Math.cos(SE) * .866); function site(A, B, C) { var la = A * Math.PI / 180, lo = B * Math.PI / 180, az = C * Math.PI / 180; U0 = new V(Math.cos(la) * Math.cos(lo), Math.cos(la) * Math.sin(lo), Math.sin(la)); var EA = new V(-Math.sin(lo), Math.cos(lo), 0), NO = new V().crossVectors(U0, EA); DI = NO.clone().multiplyScalar(Math.cos(az)).addScaledVector(EA, Math.sin(az)); }
   var frame = function (ph) { var c = Math.cos(ph), s = Math.sin(ph), y = U0.clone().multiplyScalar(c).addScaledVector(DI, s), x = DI.clone().multiplyScalar(c).addScaledVector(U0, -s); return { x: x, y: y, z: new V().crossVectors(x, y) }; };
-  var SE = .25, SUN0 = new V(Math.cos(SE) * .5, Math.sin(SE), Math.cos(SE) * .866), F0 = frame(0), SUNG = F0.x.clone().multiplyScalar(SUN0.x).addScaledVector(F0.y, SUN0.y).addScaledVector(F0.z, SUN0.z);
+  var curV = ''; function setSite() { if (curV === P.veh) return; curV = P.veh; if (M.big) site(25.996, -97.155, 97); else site(28.56, -80.58, 43.2); var F0 = frame(0); SUNG = F0.x.clone().multiplyScalar(SUN0.x).addScaledVector(F0.y, SUN0.y).addScaledVector(F0.z, SUN0.z); }
+  setSite();
   // 背景：地球、海洋、大氣、星空都在一個著色器內逐像素計算
   var img = new Image(), tex = new THREE.Texture(img); tex.generateMipmaps = false; tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.wrapS = THREE.RepeatWrapping; img.onload = function () { tex.needsUpdate = true; }; img.src = LAND;
   var u = { h: { value: 0 }, r: { value: new V() }, up: { value: new V() }, f: { value: new V() }, tn: { value: new THREE.Vector2() }, sun: { value: new V() }, G: { value: new THREE.Matrix3() }, px: { value: 0 }, pz: { value: 0 }, tm: { value: 0 }, sy: { value: 0 }, map: { value: tex } };
@@ -382,17 +462,70 @@ if (R3) (function () {
     fragmentShader: 'uniform float k,tm,vc,L;uniform vec3 c0,c1;uniform float gy;varying float v,wy;varying vec3 n,p;void main(){if(wy<gy)discard;float e=abs(dot(normalize(n),normalize(p)));float fl=.86+.14*sin(v*L*.9-tm*60.)*sin(v*37.+tm*41.);float a=pow(e,1.6)*pow(1.-v,mix(1.3,2.2,vc))*fl*k;gl_FragColor=vec4(mix(c0,c1,smoothstep(0.,.6,v))*a,1.);}' });
     var o = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 32, 24, true), m); o.frustumCulled = false; o.renderOrder = 5; return o; };
   var p1 = [plume('#fff3d0', '#ff8a3a'), plume('#ffb060', '#d8481c')], p2 = [plume('#fff0dc', '#ffb48a'), plume('#a8c4ff', '#5e6fb0')]; p1.forEach(function (o) { s1.add(o); }); p2.forEach(function (o) { s2.add(o); });
-  function setPl(a, thr, n, alt, base, tt) { var e = 1 - Math.exp(-alt / 22000), rr = n >= 9 ? 1.75 : n === 3 ? .95 : base; a.forEach(function (o, i) { var q = o.material.uniforms; o.visible = thr > .02; q.vc.value = e; q.tm.value = tt; q.r0.value = rr * (i ? 1.05 : .75); q.r1.value = rr * (i ? 1.7 + (n >= 9 ? 11 : 5) * e : .9 + (n >= 9 ? 3.2 : 1.1) * e); q.L.value = (n >= 9 ? 46 : n === 3 ? 34 : 24) * (.55 + .45 * thr) * (i ? 1.25 + 1.6 * e : .8 + .3 * e); q.k.value = (i ? .75 - .55 * e : 1.5 - (n >= 9 ? .75 : 1.05) * e) * Math.min(1, thr * 1.6); }); }
+  function setPl(a, thr, n, alt, base, tt) { var e = 1 - Math.exp(-alt / 22000), rr = n >= 9 ? 1.75 : n === 3 ? .95 : base; if (base > 2) rr = n >= 30 ? 4.3 : n >= 13 ? 2.9 : n === 3 ? 1.6 : base; a.forEach(function (o, i) { var q = o.material.uniforms; o.visible = thr > .02; q.vc.value = e; q.tm.value = tt; q.r0.value = rr * (i ? 1.05 : .75); q.r1.value = rr * (i ? 1.7 + (n >= 9 ? 11 : 5) * e : .9 + (n >= 9 ? 3.2 : 1.1) * e); q.L.value = (base > 2 ? (n >= 30 ? 118 : n >= 13 ? 80 : n === 3 ? 52 : 60) : n >= 9 ? 46 : n === 3 ? 34 : 24) * (.55 + .45 * thr) * (i ? 1.25 + 1.6 * e : .8 + .3 * e); q.k.value = (i ? .75 - .55 * e : 1.5 - (n >= 9 ? .75 : 1.05) * e) * Math.min(1, thr * 1.6); }); }
+  var gmB = mat(0x5a5a60, .4, .6, { side: 2, emissive: 0xff5a28, emissiveIntensity: 0 }), gmS = gmB.clone();
   // 蒸氣錐與冷氣噴嘴
   var cone = new THREE.Mesh(cyl(2.9, 9, 5, 40, true), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .3, side: 2, depthWrite: false })); s1.add(cone); cone.position.y = 57;
   var jets = [1, -1].map(function (k) { var o = new THREE.Mesh(new THREE.ConeGeometry(.9, 6, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .35, depthWrite: false, side: 2 })); o.position.set(k * 4.6, 45, 0); o.rotation.z = k * Math.PI / 2; s1.add(o); return o; });
+  // ===== Starship：不鏽鋼助推器、飛船、塔架與機械臂 =====
+  var stl = (function () { var c = document.createElement('canvas'); c.width = 256; c.height = 1024; var g = c.getContext('2d'); g.fillStyle = '#c9cdd2'; g.fillRect(0, 0, 256, 1024); for (var i = 0; i < 36; i++) { var v = 178 + 46 * hash(i); g.fillStyle = 'rgb(' + v + ',' + (v + 3) + ',' + (v + 7) + ')'; g.fillRect(0, i * 28.4, 256, 27); g.fillStyle = 'rgba(60,64,72,.5)'; g.fillRect(0, i * 28.4 + 27, 256, 1.4); } for (i = 0; i < 260; i++) { g.fillStyle = 'rgba(255,255,255,' + .1 * hash(i + 2) + ')'; g.fillRect(hash(i) * 256, hash(i + 5) * 1024, 2 + 8 * hash(i + 8), 50); } var t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; return t; })();
+  var ss1 = mat(0xffffff, .38, .3, { map: stl }), tile = mat(0x1d1d22, .9), slate = mat(0x3c3f47, .55, .4);
+  var k1 = new THREE.Group(), k2 = new THREE.Group(), kf = [], fl4 = []; sc.add(k1, k2);
+  add(k1, cyl(4.5, 4.5, 65.5, 56), ss1, 0, 34.2); add(k1, cyl(4.56, 4.7, 3, 56), slate, 0, 1.6); add(k1, cyl(4.3, 4.3, .3, 40), slate, 0, 67); add(k1, new THREE.TorusGeometry(4.4, .28, 8, 48), slate, 0, 72).rotation.x = Math.PI / 2;
+  for (i = 0; i < 24; i++) { a = i * TAU / 24; var rod = add(k1, box(.3, 5.4, .3), slate, 4.4 * Math.cos(a), 69.5, 4.4 * Math.sin(a)); rod.rotation.y = -a; rod.rotation.x = i & 1 ? .2 : -.2; }
+  for (i = 0; i < 4; i++) { a = i * TAU / 4 + .5; var ch = add(k1, box(1.1, 25, 1.7), ss1, 4.75 * Math.cos(a), 14, 4.75 * Math.sin(a)); ch.rotation.y = -a; } add(k1, box(.5, 60, 1), slate, 0, 34, 4.6);
+  [[3, 1.1], [10, 2.5], [20, 3.95]].forEach(function (q) { for (var i = 0; i < q[0]; i++) { var a = i * TAU / q[0], o = bell(.25, .62, 1.7, gmB); o.position.set(q[1] * Math.cos(a), .5, q[1] * Math.sin(a)); k1.add(o); } });
+  for (i = 0; i < 3; i++) { piv = new THREE.Group(); piv.rotation.y = i * TAU / 3 + Math.PI; k1.add(piv); fg = new THREE.Group(); fg.position.set(4.6, 60, 0); piv.add(fg); for (j = 0; j < 8; j++) add(fg, box(5.2, .9, .14), slate, 2.9, 0, (j - 3.5) * .62); for (j = 0; j < 9; j++) add(fg, box(.14, .9, 4.5), slate, .4 + j * .62, 0, 0); kf.push(fg); }
+  [1, -1].forEach(function (k) { add(k1, box(1.3, .8, 1.2), slate, 0, 63.6, k * 4.9); add(k2, box(1.2, .7, 1.1), slate, 0, 37.6, k * 4.8); });
+  // 飛船：迎風面（+x）鋪隔熱磚，背風面為不鏽鋼
+  var np = []; for (i = 0; i <= 20; i++) { a = i / 20; np.push(new THREE.Vector2(4.5 * Math.pow(Math.max(0, 1 - Math.pow(a, 2.1)), .62), 37 + a * 15)); } var prof = [new THREE.Vector2(4.5, 0)].concat(np);
+  add(k2, new THREE.LatheGeometry(prof, 56), ss1); add(k2, new THREE.LatheGeometry(prof.map(function (p) { return new THREE.Vector2(p.x + .06, p.y); }), 32, -.05, Math.PI + .1), tile); add(k2, cyl(4.3, 4.3, .3, 40), slate, 0, .3);
+  var slot = add(k2, box(.3, .75, 7.2), mat(0x050507, 1), -4.36, 33.5, 0);
+  for (i = 0; i < 6; i++) { var vacE = i > 2; a = i * TAU / 3 + (vacE ? Math.PI / 3 : 0); var be = bell(vacE ? .35 : .25, vacE ? 1.25 : .62, vacE ? 2.6 : 1.7, gmS); be.position.set((vacE ? 2.9 : 1.15) * Math.cos(a), .9, (vacE ? 2.9 : 1.15) * Math.sin(a)); k2.add(be); }
+  var flapG = function (pts) { var sh = new THREE.Shape(); pts.forEach(function (p, i) { sh[i ? 'lineTo' : 'moveTo'](p[0], p[1]); }); return new THREE.ExtrudeGeometry(sh, { depth: .45, bevelEnabled: false }); }, aftG = flapG([[0, 0], [5.6, .6], [5.6, 6.5], [2.4, 11.5], [0, 12.5]]), fwdG = flapG([[0, 0], [3.7, .6], [3.4, 5], [0, 9]]);
+  [[1, 0], [-1, 0], [1, 1], [-1, 1]].forEach(function (q) { var g = new THREE.Group(), w = q[1], o = new THREE.Mesh(w ? fwdG : aftG, tile), o2 = new THREE.Mesh(w ? fwdG : aftG, ss1); o.rotation.y = -q[0] * Math.PI / 2; o2.rotation.y = o.rotation.y; o2.position.x = q[0] > 0 ? -.3 : -.3; g.add(o, o2); g.position.set(w ? -1.6 : -.2, w ? 37.5 : 1.2, q[0] * (w ? 4 : 4.4)); k2.add(g); fl4.push([g, q[0], w]); });
+  var q1 = [plume('#fff2ee', '#ff9fb4'), plume('#ff9a78', '#8a5cc0')], q2 = [plume('#f4ecff', '#b9a4ff'), plume('#a9b6ff', '#5a55b0')]; q1.forEach(function (o) { o.position.y = -1; k1.add(o); }); q2.forEach(function (o) { o.position.y = -1.4; k2.add(o); });
+  var bus3 = new THREE.InstancedMesh(box(3.2, .28, 6.6), mat(0xd9dde2, .3, .5), 60), arr3 = new THREE.InstancedMesh(box(3, .06, 1), mat(0x23345f, .28, .5, { emissive: 0x0a1230 }), 120); bus3.frustumCulled = arr3.frustumCulled = false; k2.add(bus3, arr3);
+  // 再入電漿
+  var glow = new THREE.Mesh(new THREE.LatheGeometry(prof.map(function (p) { return new THREE.Vector2(p.x * 1.16 + .25, p.y * 1.03 - .8); }), 32, -.5, Math.PI + 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: 2, blending: THREE.AdditiveBlending, uniforms: { k: { value: 0 }, tm: { value: 0 } }, vertexShader: 'varying vec3 n,p,o;void main(){o=position;n=normalMatrix*normal;vec4 m=modelViewMatrix*vec4(position,1.);p=m.xyz;gl_Position=projectionMatrix*m;}', fragmentShader: 'uniform float k,tm;varying vec3 n,p,o;void main(){float e=1.-abs(dot(normalize(n),normalize(p)));float w=smoothstep(-2.,4.5,o.x);float f=.85+.15*sin(o.y*2.+tm*31.)*sin(o.z*3.-tm*23.);gl_FragColor=vec4(mix(vec3(1.,.34,.42),vec3(1.,.72,.5),e)*(.45+1.9*e*e)*w*k*f,1.);}' })); sc.add(glow);
+  var wake = plume('#ff9a86', '#c04a9c'); sc.add(wake); wake.material.uniforms.gy.value = -1e9;
+  function poseBig(ox, oh, a, b, t) {
+    var sp = t > M.sep, back = t >= M.ret, dd = Math.hypot(a[1] - b[1], a[2] - b[2]), foc1 = Math.abs(a[1] - ox) < 1 && Math.abs(a[2] - oh) < 1;
+    k1.position.set(a[1] - ox, a[2] - oh, 0); k1.rotation.z = a[4] - Math.PI / 2; k2.position.set(b[1] - ox, b[2] - oh, 0); k2.rotation.z = b[4] - Math.PI / 2;
+    k1.visible = !back && !(M.crash && t > M.crash) && (!sp || foc1 || dd < 20000); k2.visible = !sp || !foc1 || dd < 20000;
+    setPl(q1, a[5], a[6], Math.max(0, a[2]), 2.9, t); setPl(q2, b[5], b[6], b[2], 2.75, t); if (back) { var e = q2; e[0].material.uniforms.r0.value = 1.2; }
+    var hot = function (x) { return x[5] > .02 ? .45 : 0; }; gmB.emissiveIntensity = hot(a); gmS.emissiveIntensity = hot(b);
+    var dn = sp && a[2] < 60000 && t > M.sep + 60; kf.forEach(function (f, i) { f.rotation.x = dn && t < (M.landing || M.crash) ? .16 * Math.sin(t * 1.1 + i * 2) : 0; });
+    var bel = back ? ss(M.ret, M.ret + 60, t) * (1 - ss(M.flip + 1, M.flip + 5, t)) : 0; fl4.forEach(function (f, i) { f[0].rotation.y = f[1] * bel * (.45 + .28 * Math.sin(t * (t > M.belly ? 1.4 : .25) + i * 1.9)); });
+    // 衛星逐片送出
+    var dt = back ? -1 : t - (M.deploy || 1e9), n = P.sats, c = 0, ca = 0; slot.visible = dt > -20;
+    for (var i = 0; i < n; i++) { var d = dt - i * 4; if (d < 0) break; var o = -1 + d * .95, w = .3 + 9 * ss(16, 30, d), rx = (hash(i + 3) - .5) * Math.min(.5, d * .012), rz = (hash(i + 6) - .5) * Math.min(.5, d * .012); dm.rotation.set(rx, 0, rz); dm.position.set(-o - 1.6, 33.5 + (hash(i + 20) - .5) * d * .12, (hash(i + 30) - .5) * d * .1); dm.scale.set(1, 1, 1); dm.updateMatrix(); var mm = dm.matrix.clone(); bus3.setMatrixAt(c++, mm); if (d > 16) for (var j = 0; j < 2; j++) { dm.rotation.set(0, 0, 0); dm.position.set(0, 0, (j ? -1 : 1) * (3.3 + w / 2)); dm.scale.set(1, 1, w); dm.updateMatrix(); arr3.setMatrixAt(ca++, mm.clone().multiply(dm.matrix)); } }
+    bus3.count = c; arr3.count = ca; bus3.visible = c > 0; arr3.visible = ca > 0; bus3.instanceMatrix.needsUpdate = arr3.instanceMatrix.needsUpdate = true;
+    // 電漿
+    var ht = back ? ss(.6, 4, rho(b[2]) * Math.pow(b[3] / 1000, 3) * 110) : 0; glow.visible = wake.visible = ht > .01 && !foc1; glow.position.copy(k2.position); glow.rotation.copy(k2.rotation); glow.material.uniforms.k.value = ht; glow.material.uniforms.tm.value = t;
+    if (wake.visible) { var p0 = at(M.D, t - 1), p9 = at(M.D, t + 1), va = Math.atan2(p9[2] - p0[2], p9[1] - p0[1]), u = wake.material.uniforms; wake.position.set(k2.position.x + Math.cos(b[4]) * 24, k2.position.y + Math.sin(b[4]) * 24, 0); wake.rotation.z = va - Math.PI / 2; u.r0.value = 13; u.r1.value = 20; u.L.value = 150; u.vc.value = 1; u.k.value = .3 * ht; u.tm.value = t * .4; }
+    // 機械臂：平時張開，箭體到位時合攏
+    var L = back ? M.catch2 : M.landing || 1e9, cls = ss(L - 4.5, L - .3, t), y = back ? M.hCatch2 + 37.2 : M.hCatch + 63.1; if (!back) y = mix(92, y, ss(M.sep, M.sep + 60, t)); arms.position.y = y; chop.forEach(function (o, i) { o.rotation.y = (i ? 1 : -1) * mix(.62, 0, cls); }); cable.scale.y = 146 - y; cable.position.y = (146 + y) / 2; qd.rotation.y = 1.5 * ss(-1, 3, t) * (back ? 1 : 1);
+  }
   // 發射場
   var pad = new THREE.Group(); sc.add(pad); var lat = mat(0x6d6f76, .6, .4);
   add(pad, cyl(62, 330, 9, 40), mat(0x4d4a36, 1), 0, -5.7); add(pad, cyl(58, 60, 1.2, 40), mat(0x6e6760, .95), 0, -1.3); add(pad, box(30, 1.6, 30), mat(0x59534e, .95), 0, -.9); add(pad, box(300, .5, 14), mat(0x6e6760, .95), -190, -4.6); add(pad, cyl(3.4, 4.2, 1.2, 8, true), dark, 0, -.6);
-  var tower = new THREE.Group(); tower.position.set(-7, 0, 0); pad.add(tower);
+  var fpad = new THREE.Group(), bpad = new THREE.Group(); pad.add(fpad, bpad);
+  var tower = new THREE.Group(); tower.position.set(-7, 0, 0); fpad.add(tower);
   for (i = 0; i < 4; i++) add(tower, box(.35, 60, .35), lat, i & 1 ? -3.2 : 0, 30, i & 2 ? 1.6 : -1.6); for (i = 0; i < 15; i++) { add(tower, box(3.5, .25, 3.5), lat, -1.6, i * 4 + 2, 0); add(tower, box(.18, 5, .18), lat, -1.6, i * 4 + 4, i & 1 ? 1.6 : -1.6).rotation.z = i & 1 ? .7 : -.7; } add(tower, box(4, .6, 2), lat, 2.5, 52, 0); add(tower, box(3.4, .6, 2), lat, 2.5, 38, 0);
-  [[-60, -50], [55, -55], [-55, 60], [70, 40]].forEach(function (a) { add(pad, cyl(.4, 1.6, 100, 6), lat, a[0], 45, a[1]); add(pad, cyl(.15, .15, 12, 6), white, a[0], 100, a[1]); });
+  [[-60, -50], [55, -55], [-55, 60], [70, 40]].forEach(function (a) { add(fpad, cyl(.4, 1.6, 100, 6), lat, a[0], 45, a[1]); add(fpad, cyl(.15, .15, 12, 6), white, a[0], 100, a[1]); });
   [[-95, -40, 9], [-118, -30, 7]].forEach(function (a) { add(pad, new THREE.SphereGeometry(a[2], 24, 16), white, a[0], a[2] - 7, a[1]); }); add(pad, box(46, 16, 60), mat(0xd8d2ca, .8), -230, 0, -30); add(pad, box(47, 1, 61), dark, -230, 8.4, -30);
+  // Starship 發射塔（俗稱 Mechazilla）
+  var TX = -19, tb2 = function (g, w, h, d, m, x, y, z) { return add(g, box(w, h, d), m, x, y, z); };
+  [[-1, -1], [-1, 1], [1, -1], [1, 1]].forEach(function (q) { tb2(bpad, 1.3, 146, 1.3, lat, TX + q[0] * 6, 73, q[1] * 6); });
+  for (i = 0; i < 12; i++) { y0 = i * 12 + 6; [[0, 6], [0, -6]].forEach(function (q) { tb2(bpad, 12, .8, .8, lat, TX, y0 + 6, q[1]); var o = tb2(bpad, 16.4, .6, .6, lat, TX, y0, q[1]); o.rotation.z = i & 1 ? .78 : -.78; }); [6, -6].forEach(function (x) { tb2(bpad, .8, .8, 12, lat, TX + x, y0 + 6, 0); var o = tb2(bpad, .6, .6, 16.4, lat, TX + x, y0, 0); o.rotation.x = i & 1 ? .78 : -.78; }); }
+  var y0; tb2(bpad, 15, 3, 15, slate, TX, 147, 0); tb2(bpad, 16, 1.6, 2.4, slate, TX + 5, 149.5, 0); add(bpad, cyl(.15, .4, 16, 6), white, TX, 157, 0);
+  var cable = tb2(bpad, .35, 1, .35, dark, TX + 8, 100, 0);
+  var arms = new THREE.Group(); arms.position.set(TX, 92, 0); bpad.add(arms); tb2(arms, 15, 7, 1.6, slate, 0, -3, 7.6); tb2(arms, 15, 7, 1.6, slate, 0, -3, -7.6); tb2(arms, 2, 7, 16, slate, 7.6, -3, 0);
+  var chop = [1, -1].map(function (k) { var g = new THREE.Group(); g.position.set(8.5, 0, k * 6.1); arms.add(g); var m = mat(0x24262c, .5, .4), tr = mat(0xff7a59, .6); tb2(g, 27, .9, 1.5, m, 13.5, -.5, 0); tb2(g, 25, .8, 1.3, m, 12.5, -6.2, 0); for (var i = 0; i < 9; i++) { var o = tb2(g, .5, 6.8, .7, m, 1.6 + i * 2.9, -3.3, 0); o.rotation.z = i & 1 ? .5 : -.5; } tb2(g, 17, .35, .9, tr, 13, .1, -k * .5); return g; });
+  var qd = new THREE.Group(); qd.position.set(TX + 6, 80, -6); bpad.add(qd); tb2(qd, 9, 2.4, 2, slate, 4.5, 0, 0);
+  tb2(bpad, 24, 5, 22, mat(0x4a4d55, .7, .3), 0, -3.4, 0); add(bpad, cyl(5.4, 6.2, 1, 40, true), slate, 0, -.7); tb2(bpad, 16, 4, 60, mat(0x2b2a2c, .9), 0, -3.2, 30);
+  [[-90, -70, 9, 34], [-112, -58, 9, 34], [-90, -44, 7, 28], [-134, -66, 9, 34]].forEach(function (q) { add(bpad, cyl(q[2], q[2], q[3], 28), white, q[0], q[3] / 2 - 5, q[1]); add(bpad, new THREE.SphereGeometry(q[2], 24, 8, 0, TAU, 0, 1.1), white, q[0], q[3] - 5 - q[2] * .45, q[1]); });
   // 回收平台
   var ship = new THREE.Group(); sc.add(ship);
   var dk = (function () { var c = document.createElement('canvas'); c.width = 1024; c.height = 600; var g = c.getContext('2d'); g.fillStyle = '#4b4e55'; g.fillRect(0, 0, 1024, 600); for (var i = 0; i < 300; i++) { g.fillStyle = 'rgba(20,20,24,' + .1 * hash(i) + ')'; g.fillRect(hash(i + 1) * 1024, hash(i + 2) * 600, 60, 8); } g.strokeStyle = '#f0ede6'; g.lineWidth = 12; g.beginPath(); g.arc(512, 300, 215, 0, 7); g.stroke(); g.lineWidth = 6; g.beginPath(); g.arc(512, 300, 120, 0, 7); g.stroke(); g.fillStyle = '#ff7a59'; g.beginPath(); g.arc(512, 300, 34, 0, 7); g.fill(); g.strokeStyle = '#e8c33c'; g.lineWidth = 10; g.strokeRect(10, 10, 1004, 580); var r = g.createRadialGradient(512, 300, 10, 512, 300, 190); r.addColorStop(0, 'rgba(10,8,8,.6)'); r.addColorStop(1, 'rgba(10,8,8,0)'); g.fillStyle = r; g.fillRect(0, 0, 1024, 600); var t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; return t; })();
@@ -402,18 +535,18 @@ if (R3) (function () {
   var NP = 760, pp = new Float32Array(NP * 3), pc = new Float32Array(NP * 4), pz = new Float32Array(NP), pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(pp, 3)); pg.setAttribute('c', new THREE.BufferAttribute(pc, 4)); pg.setAttribute('s', new THREE.BufferAttribute(pz, 1));
   var pm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { k: { value: 1 }, sd: { value: new THREE.Vector2() } }, vertexShader: 'attribute vec4 c;attribute float s;uniform float k;varying vec4 w;void main(){w=c;vec4 m=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*m;gl_PointSize=min(s*k/max(-m.z,1.),480.);if(c.a<.004||-m.z<s*.25)gl_Position=vec4(2.,2.,2.,1.);}', fragmentShader: 'uniform vec2 sd;varying vec4 w;void main(){vec2 q=gl_PointCoord*2.-1.;q.y=-q.y;float r=dot(q,q);if(r>1.)discard;gl_FragColor=vec4(w.rgb*(.74+.3*dot(q,sd)),w.a*pow(1.-r,1.3));}' }), pts = new THREE.Points(pg, pm); pts.frustumCulled = false; pts.renderOrder = 3; sc.add(pts);
   function smoke(ox, oh, t) {
-    var n = 0, put = function (x, h, z, s, r, g, b, a) { if (n >= NP) return; pp[n * 3] = x - ox; pp[n * 3 + 1] = h - oh; pp[n * 3 + 2] = z; pz[n] = s; pc[n * 4] = r; pc[n * 4 + 1] = g; pc[n * 4 + 2] = b; pc[n * 4 + 3] = a; n++; }, i, a, k, q;
-    if (t > -2.5 && t < 70) for (i = 0; i < 210; i++) { q = -2.4 + hash(i) * 11; a = t - q; if (a < 0) continue; k = hash(i + 50) * TAU; var d = (16 + 105 * hash(i + 99)) * (1 - Math.exp(-a / 5)) + a * .8; put(Math.cos(k) * d, -4 + 5 * hash(i + 7) + a * (.4 + hash(i + 8)), Math.sin(k) * d * .9, 13 + 26 * (1 - Math.exp(-a / 6)) + a * .3, 1, .9, .84, .5 * ss(0, .6, a) * (1 - ss(25, 65, a))); }
-    var life = 34, N = 330, dt = life / N; if (t > 0 && t < 120) { k = Math.floor(t / dt); for (i = 0; i < N; i++) { q = (k - i) * dt; if (q < 0) break; a = t - q; var r = st1(q); if (r[2] > 30000) continue; var j = hash(k - i), al = Math.exp(-r[2] / 9000); put(r[1] - 10 * Math.cos(r[4]) + (j - .5) * 5 * a * .5, r[2] - 10 * Math.sin(r[4]) - a * 1.5, (hash(k - i + 40) - .5) * 5 * a * .5, 7 + a * 2.1, 1, .93, .88, .34 * al * ss(.04, .5, a) * (1 - a / life)); } }
-    var L = M.landing || M.crash; if (L && t > L - 5 && t < L + 26) for (i = 0; i < 130; i++) { q = L - 4 + hash(i) * 4.4; a = t - q; if (a < 0) continue; k = hash(i + 50) * TAU; d = (10 + 52 * hash(i + 9)) * (1 - Math.exp(-a / 2)); put(M.shipX + Math.cos(k) * d, .5 + a * .7 * hash(i + 5), Math.sin(k) * d, 5 + 11 * (1 - Math.exp(-a / 3)), .97, .92, .9, .32 * ss(0, .4, a) * (1 - ss(4, 22, a))); }
-    var X = M.crash || M.breakup; if (X && t > X && t < X + 40) { a = t - X; r = at(M.B, X); for (i = 0; i < 120; i++) { k = hash(i) * TAU; j = hash(i + 4) * 2 - 1; d = (8 + 55 * hash(i + 8)) * (1 - Math.exp(-a / 1.6)); var hf = Math.exp(-a / 3); put(r[1] + Math.cos(k) * d * .8, r[2] + 6 + Math.abs(j) * d + a, Math.sin(k) * d * .8, 9 + 22 * (1 - Math.exp(-a / 2)), mix(.2, 1.6, hf), mix(.18, .8, hf), mix(.18, .3, hf), .7 * (1 - a / 40)); } }
+    var Z = M.big ? 1.9 : 1, n = 0, put = function (x, h, z, s, r, g, b, a) { s *= Z; if (n >= NP) return; pp[n * 3] = x - ox; pp[n * 3 + 1] = h - oh; pp[n * 3 + 2] = z; pz[n] = s; pc[n * 4] = r; pc[n * 4 + 1] = g; pc[n * 4 + 2] = b; pc[n * 4 + 3] = a; n++; }, i, a, k, q;
+    if (t > -2.5 && t < 70) for (i = 0; i < 210; i++) { q = -2.4 + hash(i) * 11; a = t - q; if (a < 0) continue; k = hash(i + 50) * TAU; var d = Z * (16 + 105 * hash(i + 99)) * (1 - Math.exp(-a / 5)) + a * .8; put(Math.cos(k) * d, -4 + 5 * hash(i + 7) + a * (.4 + hash(i + 8)), Math.sin(k) * d * .9, 13 + 26 * (1 - Math.exp(-a / 6)) + a * .3, 1, .9, .84, .5 * ss(0, .6, a) * (1 - ss(25, 65, a))); }
+    var life = 34, N = 330, dt = life / N; if (t > 0 && t < 120) { k = Math.floor(t / dt); for (i = 0; i < N; i++) { q = (k - i) * dt; if (q < 0) break; a = t - q; var r = st1(q); if (r[2] > 30000) continue; var j = hash(k - i), al = Math.exp(-r[2] / 9000); put(r[1] - 10 * Z * Math.cos(r[4]) + (j - .5) * 5 * a * .5, r[2] - 10 * Z * Math.sin(r[4]) - a * 1.5, (hash(k - i + 40) - .5) * 5 * a * .5, 7 + a * 2.1, 1, .93, .88, .34 * al * ss(.04, .5, a) * (1 - a / life)); } }
+    var L = t > M.ret ? M.catch2 : M.landing || (M.splash ? 0 : M.crash); if (L && t > L - 5 && t < L + 26) for (i = 0; i < 130; i++) { q = L - 4 + hash(i) * 4.4; a = t - q; if (a < 0) continue; k = hash(i + 50) * TAU; d = (10 + 52 * hash(i + 9)) * (1 - Math.exp(-a / 2)); put((t > M.ret ? 0 : M.shipX) + Math.cos(k) * d, .5 + a * .7 * hash(i + 5), Math.sin(k) * d, 5 + 11 * (1 - Math.exp(-a / 3)), .97, .92, .9, .32 * ss(0, .4, a) * (1 - ss(4, 22, a))); }
+    var X = M.crash || M.breakup; if (X && t > X && t < X + 40) { a = t - X; r = at(M.B, X); for (i = 0; i < 120; i++) { k = hash(i) * TAU; j = hash(i + 4) * 2 - 1; d = Z * (8 + 55 * hash(i + 8)) * (1 - Math.exp(-a / 1.6)); var hf = Math.exp(-a / 3); put(r[1] + Math.cos(k) * d * .8, r[2] + 6 + Math.abs(j) * d + a, Math.sin(k) * d * .8, 9 + 22 * (1 - Math.exp(-a / 2)), mix(.2, 1.6, hf), mix(.18, .8, hf), mix(.18, .3, hf), .7 * (1 - a / 40)); } }
     for (i = n; i < NP; i++) pc[i * 4 + 3] = 0; pg.attributes.position.needsUpdate = pg.attributes.c.needsUpdate = pg.attributes.s.needsUpdate = true;
   }
   // 星座
   var NC = 72 * 22, cg = new THREE.BufferGeometry(), cp = new Float32Array((NC + 40) * 3), ck = new Float32Array(NC + 40); cg.setAttribute('position', new THREE.BufferAttribute(cp, 3)); cg.setAttribute('b', new THREE.BufferAttribute(ck, 1)); for (i = 0; i < 40; i++) ck[NC + i] = 1;
   var con = new THREE.Points(cg, new THREE.ShaderMaterial({ transparent: true, depthTest: false, uniforms: { H: { value: 1 }, d: { value: 1 } }, vertexShader: 'attribute float b;uniform float H,d;varying float w;void main(){w=b;vec3 c=cameraPosition,q=position-c;float l=length(q);vec3 n=q/l;vec3 o=c-vec3(0.,-H,0.);float tc=-dot(o,n);float m=dot(o,o)-tc*tc;bool hid=m<4.06e7&&l>tc;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);gl_PointSize=(b>.5?6.5:2.2)*d;if(hid)gl_Position=vec4(2.,2.,2.,1.);}', fragmentShader: 'varying float w;void main(){float r=length(gl_PointCoord-.5);if(r>.5)discard;gl_FragColor=w>.5?vec4(1.,.48,.35,1.):vec4(.9,.94,1.,.62);}' })); con.frustumCulled = false; sc.add(con);
 
-  var near = [s1, s2, pad, ship, pts], W = 0, H = 0, pr = Math.min(devicePixelRatio || 1, 1.75);
+  var near = [s1, s2, k1, k2, glow, wake, pad, ship, pts], W = 0, H = 0, pr = Math.min(devicePixelRatio || 1, 1.75);
   function size() { var s = $('stage'); W = s.clientWidth; H = s.clientHeight; R3.setPixelRatio(pr); R3.setSize(W, H, false); buildTL(); }
   new ResizeObserver(size).observe($('stage'));
   function poseVehicles(ox, oh, a, b, t) {
@@ -433,7 +566,7 @@ if (R3) (function () {
   }
   var tmp = new V(), tgt = new V();
   function view(who, x, y, w, h, t, a, b) {
-    var f = who === 2 ? b : a, ox = f[1], oh = f[2], asp = w / h, stack = t <= M.sep + 1, net = M.net && t > M.net, ph, hk, fov = 38, cen, dist, L;
+    var f = who === 2 ? b : a, ox = f[1], oh = f[2], asp = w / h, stack = t <= M.sep + 1, back = t >= M.ret, net = inNet(t), ph, hk, fov = 38, cen, dist, L;
     R3.setViewport(x, H - y - h, w, h); R3.setScissor(x, H - y - h, w, h);
     if (net) {
       near.forEach(function (o) { o.visible = false; }); con.visible = true; var half = Math.atan(Math.tan(fov * Math.PI / 360) * Math.min(1, asp)); hk = (6921 / Math.sin(half * .86) - 6371) * uz; hk = Math.max(2500, hk); ph = ox / RE + (t - M.net) * .012 - ua; cam.position.set(0, 0, 0); var F = frame(ph), nz = new V(0, 0, 1), nl = new V(nz.dot(F.x), 0, nz.dot(F.z)).normalize(); cam.up.copy(nl); cam.near = 50; cam.far = 60000; cam.lookAt(Math.sin(ue * .4) * nl.x * .6, -1, Math.sin(ue * .4) * nl.z * .6);
@@ -443,17 +576,24 @@ if (R3) (function () {
       cg.attributes.position.needsUpdate = true; con.material.uniforms.H.value = 6371 + hk; con.material.uniforms.d.value = pr;
       u.h.value = hk; u.px.value = 1e5; u.pz.value = 0;
     } else {
-      con.visible = false; pts.visible = true; p1.concat(p2).forEach(function (o) { o.material.uniforms.gy.value = -oh; }); poseVehicles(ox, oh, a, b, t); pad.position.set(-ox, -oh, 0); pad.visible = Math.hypot(ox, oh) < 30000; tower.rotation.z = .03 + .14 * ss(-1, 5, t); ship.position.set(M.shipX - ox, -oh, 0); ship.visible = !M.breakup && Math.hypot(M.shipX - ox, oh) < 30000;
+      con.visible = false; pts.visible = true; p1.concat(p2, q1, q2).forEach(function (o) { o.material.uniforms.gy.value = -oh; }); if (M.big) poseBig(ox, oh, a, b, t); else poseVehicles(ox, oh, a, b, t); [s1, s2].forEach(function (o) { if (M.big) o.visible = false; }); [k1, k2, glow, wake].forEach(function (o) { if (!M.big) o.visible = false; }); pad.position.set(-ox, -oh, 0); pad.visible = Math.hypot(ox, oh) < 60000; fpad.visible = !M.big; bpad.visible = !!M.big; tower.rotation.z = .03 + .14 * ss(-1, 5, t); ship.position.set(M.shipX - ox, -oh, 0); ship.visible = !M.big && !M.breakup && Math.hypot(M.shipX - ox, oh) < 30000;
       var ax = Math.cos(f[4]), ay = Math.sin(f[4]), cl = stack ? 34 - 12 * (1 - ss(6, 30, t)) - 14 * ss(35, 55, t) * (1 - ss(105, 135, t)) : who === 1 ? 22 : 4, dl = 0; L = stack ? 74 + 60 * (1 - ss(8, 45, t)) + 34 * ss(35, 55, t) * (1 - ss(105, 135, t)) : who === 1 ? 50 : 22; if (t > M.sep && t < M.sep + 25) { var q = ss(M.sep + 1, M.sep + 20, t); cl = who === 1 ? mix(34, 22, q) : mix(-14, 4, q); L = who === 1 ? mix(74, 50, q) : mix(74, 22, q); }
-      if (who === 2 && M.deploy && t > M.deploy) { dl = t - M.deploy; cl = 4 + Math.min(1, dl / 14) * (5 + dl * .55); L = 22 + dl * .5; }
-      cen = tgt.set(ax * cl, ay * cl, 0); cam.fov = fov; cam.near = .5; cam.far = 40000; cam.up.set(0, 1, 0);
-      var mode = ci; if (who === 2 && mode === 2 && !stack) mode = 0; if (mode === 1 && t > (M.deploy || 1e9)) mode = 0;
+      if (who === 2 && M.deploy && t > M.deploy && !back) { dl = t - M.deploy; cl = 4 + Math.min(1, dl / 14) * (5 + dl * .55); L = 22 + dl * .5; }
+      if (M.big) {
+        cl = stack ? 62 - 20 * (1 - ss(8, 40, t)) - 22 * ss(40, 60, t) * (1 - ss(105, 130, t)) : who === 1 ? 36 : 26; L = stack ? 132 + 90 * (1 - ss(10, 50, t)) + 60 * ss(40, 60, t) * (1 - ss(105, 130, t)) : who === 1 ? 84 : 62;
+        if (t > M.sep && t < M.sep + 25) { q = ss(M.sep + 1, M.sep + 18, t); cl = who === 1 ? mix(62, 36, q) : mix(-10, 26, q); L = mix(132, L, q); }
+        if (who === 1 && !stack) { q = 1 - ss(150, 900, a[2]); L += 34 * q; cl += 6 * q; }
+        if (who === 2 && back) { q = 1 - ss(200, 1100, b[2]); L += 66 * q; }
+        if (who === 2 && M.deploy && t > M.deploy && !back) L += 75 * ss(M.deploy, M.deploy + 50, t);
+      }
+      cen = tgt.set(ax * cl, ay * cl, 0); if (M.big && dl) cen.y += 34 * ss(0, 50, dl); if (M.big && back && b[2] < 1200) { q = 1 - ss(100, 900, b[2]); cen.y += q * 6; } cam.fov = fov; cam.near = .5; cam.far = 40000; cam.up.set(0, 1, 0);
+      var mode = ci; if (who === 2 && mode === 2 && !stack && !back) mode = 0; if (mode === 1 && t > (M.deploy || 1e9) && !back) mode = 0;
       if (mode === 1) { // 箭上攝影機，沿箭身往下看
-        var top = who === 2 && !stack ? 7.2 : 43.5, off = who === 2 && !stack ? 4.6 : 4.4, an = ua + .5, nx = -ay, ny = ax, ex = Math.cos(an) * off, ez = Math.sin(an) * off + .01; cam.position.set(ax * top + nx * ex, ay * top + ny * ex, ez); cam.up.set(nx * Math.cos(an), ny * Math.cos(an), Math.sin(an)); cam.fov = 78; cam.near = .2; cam.lookAt(ax * -6 + nx * ex * .35, ay * -6 + ny * ex * .35, ez * .35);
+        var top = M.big ? (who === 2 && !stack ? 34 : 63) : who === 2 && !stack ? 7.2 : 43.5, off = M.big ? 8.4 : who === 2 && !stack ? 4.6 : 4.4, an = ua + (M.big && who === 2 && !stack ? 2.2 : .5), nx = -ay, ny = ax, ex = Math.cos(an) * off, ez = Math.sin(an) * off + .01; cam.position.set(ax * top + nx * ex, ay * top + ny * ex, ez); cam.up.set(nx * Math.cos(an), ny * Math.cos(an), Math.sin(an)); cam.fov = 78; cam.near = .2; cam.lookAt(ax * -6 + nx * ex * .35, ay * -6 + ny * ex * .35, ez * .35);
       } else if (mode === 2) {
-        var land = !stack, gx = land ? M.shipX : 0; cam.position.set(gx - ox + (land ? -70 : 60) + ua * 60, -oh + (land ? 6 : 3) + ue * 60, land ? 105 : 330); dist = cam.position.distanceTo(cen); cam.fov = clamp(2 * Math.atan(L * .85 / Math.min(1, asp * 1.2) / dist) * 57.3 * uz, .35, 55); cam.near = clamp(dist / 400, .5, 20); cam.far = 300000;
+        var land = !stack, gx = land ? M.shipX : 0; cam.position.set(gx - ox + (M.big ? 150 : land ? -70 : 60) + ua * 60, -oh + (land && !M.big ? 6 : 3) + ue * 60, M.big ? 420 : land ? 105 : 330); dist = cam.position.distanceTo(cen); cam.fov = clamp(2 * Math.atan(L * .85 / Math.min(1, asp * 1.2) / dist) * 57.3 * uz, .35, 55); cam.near = clamp(dist / 400, .5, 20); cam.far = 300000;
       } else {
-        dist = L / (2 * Math.tan(fov * Math.PI / 360)) * 1.35 / Math.min(1, asp * 1.15) * uz; var land2 = who === 1 && !stack && a[2] < 1500 ? 1 - a[2] / 1500 : 0, el = (who === 2 && !stack ? .3 : stack ? mix(-.03, .12, ss(300, 6000, oh)) : mix(.22, .1, land2)) + ue, azz = (stack ? 1.25 : who === 1 ? 1.35 : dl ? 1.15 : 1.1) + ua; el = clamp(el, -1.4, 1.45); dist *= 1 + land2 * .35;
+        dist = L / (2 * Math.tan(fov * Math.PI / 360)) * 1.35 / Math.min(1, asp * 1.15) * uz; var hh = back ? b[2] : a[2], land2 = (who === 1 || back) && !stack && hh < 1500 ? 1 - hh / 1500 : 0, el = (back ? mix(.16, .05, land2) : M.big && who === 1 && !stack ? mix(.2, .05, land2) : who === 2 && !stack ? .3 : stack ? mix(-.03, .12, ss(300, 6000, oh)) : mix(.22, .1, land2)) + ue, azz = (stack ? 1.25 : who === 1 ? 1.35 : dl ? 1.15 : 1.1) + ua; el = clamp(el, -1.4, 1.45); dist *= 1 + (M.big ? 0 : land2 * .35);
         cam.position.set(cen.x - Math.cos(azz) * Math.cos(el) * dist, cen.y + Math.sin(el) * dist, Math.sin(azz) * Math.cos(el) * dist); if (stack && oh < 400) { cam.position.x += 25 * (1 - oh / 400); } cam.position.y = Math.max(cam.position.y, -oh + 2.5);
       }
       if (mode !== 1) cam.lookAt(cen); ph = (ox + cam.position.x) / RE; hk = Math.max(.003, (oh + cam.position.y + 8) / 1000); u.h.value = hk; u.px.value = -(ox + cam.position.x) / 1000; u.pz.value = -cam.position.z / 1000;
@@ -467,10 +607,10 @@ if (R3) (function () {
     R3.render(bg, bc); R3.clearDepth(); R3.render(sc, cam);
   }
   draw3 = function () {
-    if (!W) return; var a = st1(T), b = st2(T), B1 = (M.landing || M.crash || M.breakup || 0) + 14, sp = T > M.sep + 14 && T < B1, k = sp ? ss(M.sep + 14, M.sep + 17, T) * (1 - ss(B1 - 3, B1, T)) : 0, g1 = $('tg1'), g2 = $('tg2');
+    if (!W) return; var a = st1(T), b = st2(T); setSite(); var B1 = (M.landing || M.crash || M.breakup || 0) + 14, sp = T > M.sep + 14 && T < B1, k = sp ? ss(M.sep + 14, M.sep + 17, T) * (1 - ss(B1 - 3, B1, T)) : 0, g1 = $('tg1'), g2 = $('tg2');
     if (T <= M.sep + 14) { view(1, 0, 0, W, H, T, a, b); g1.style.display = g2.style.display = 'none'; }
     else if (k > .01) {
-      var wide = W > H * 1.15, top = wide ? 0 : 0, m = (wide ? W : H), s = Math.round(m * (T < B1 - 5 ? 1 - .5 * k : .5 * k)); g1.style.display = g2.style.display = 'block';
+      var wide = W > H * 1.15, top = wide ? 0 : 0, m = (wide ? W : H), s = Math.round(m * (T < B1 - 5 ? 1 - (M.big ? .5 - .14 * ss((M.landburn || 1e9) - 6, M.landburn || 1e9, T) : .5) * k : (M.big ? .64 : .5) * k)); g1.style.display = g2.style.display = 'block';
       if (wide) { view(1, 0, 0, s, H, T, a, b); view(2, s + 2, 0, W - s - 2, H, T, a, b); g1.style.left = '16px'; g1.style.top = 'auto'; g1.style.bottom = '12px'; g2.style.left = s + 14 + 'px'; g2.style.bottom = '12px'; g2.style.top = 'auto'; }
       else { view(2, 0, 0, W, m - s, T, a, b); view(1, 0, m - s + 2, W, s - 2, T, a, b); g2.style.left = g1.style.left = '16px'; g2.style.top = m - s - 34 + 'px'; g1.style.bottom = '10px'; g1.style.top = 'auto'; g2.style.bottom = 'auto'; }
     } else { view(2, 0, 0, W, H, T, a, b); g1.style.display = g2.style.display = 'none'; }
@@ -485,10 +625,10 @@ if (R3) (function () {
 })();
 buildTL(); addEventListener('resize', buildTL);
 // ---------- 主迴圈 ----------
-function autoRate() { var d = 99, s = 99; M.ev.forEach(function (e) { var k = e.t - T; if (k >= 0) d = Math.min(d, k); else s = Math.min(s, -k); }); if (T > (M.landburn || 1e9) && T < (M.landing || M.crash || 0) + 4) return 1.6; return clamp(Math.min(d - 2, s - 7) / 2.2, T < 14 ? 1 : 1.5, M.net && T > M.seco ? 18 : 10); }
+function autoRate() { var d = 99, s = 99; M.ev.forEach(function (e) { var k = e.t - T; if (k >= 0) d = Math.min(d, k); else s = Math.min(s, -k); }); if (T > (M.landburn || 1e9) && T < (M.landing || M.crash || 0) + 4) return M.big ? 1.2 : 1.6; if (M.catch2 && T > M.flip - 3) return 1; if (M.big && T > M.deploy + 6 && T < M.solar - 3) return 4; return clamp(Math.min(d - 2, s - 7) / 2.2, T < 14 ? 1 : 1.5, T > M.ret ? 26 : M.net && T > M.seco ? 18 : 10); }
 var last = 0, slow = 0, frames = 0;
 function step(dt) {
-  if (playing) { var net = M.net && T > M.net, r = ri ? rates[ri] : autoRate(); if (net) r = Math.min(r, ri ? 5 : 1.5); curRate += (r - curRate) * Math.min(1, dt * 3); T += dt * curRate; if (T >= M.end) { T = M.end; setPlay(false); } }
+  if (playing) { var net = inNet(T), r = ri ? rates[ri] : autoRate(); if (net) r = Math.min(r, ri ? 5 : 1.5); curRate += (r - curRate) * Math.min(1, dt * 3); T += dt * curRate; if (T >= M.end) { T = M.end; setPlay(false); } }
   hud(); draw3(); sound(st1(T), st2(T));
 }
 function loop(n) { requestAnimationFrame(loop); var dt = last ? (n - last) / 1000 : 0; last = n; if (window.__hold || document.hidden) return; if (dt > .034 && dt < .5) slow++; if (++frames > 90) { if (slow > 45 && window.__slow) window.__slow(); slow = frames = 0; } step(Math.min(dt, .1)); }
