@@ -592,10 +592,10 @@ function drawTL() {
 }
 var cardH = 0, nar = 0, whyM = null, whyL = []; try { nar = +localStorage.getItem('starnar') || 0; } catch (e) {}
 function whyHide() { if ($('nr').hidden) return; $('nr').hidden = true; cardH = 0; $('stage').classList.remove('nar'); sayStop(); }
-function whySet(v) { nar = v; $('nrB').setAttribute('aria-pressed', !!v); $('nrB').textContent = '解說 ' + ['關', '語音', '文字'][v]; $('nSay').style.display = v === 2 ? 'none' : ''; try { localStorage.setItem('starnar', v); } catch (e) {} }
+function whySet(v) { nar = v; $('nrB').setAttribute('aria-pressed', !!v); $('nrB').textContent = '解說 ' + ['關', '語音', '文字'][v]; $('nSay').style.display = v === 2 ? 'none' : ''; if (v === 1) setTimeout(vLoad, 0); try { localStorage.setItem('starnar', v); } catch (e) {} }
 function whySay(tap) { $('nw').textContent = ''; say($('nq').textContent + $('na').textContent, 1.05, function () { if (!$('nr').hidden) $('nw').textContent = SS ? '手機沒有唸出來。點「重唸」再試，並確認音量有開、沒有切到靜音。' : '這個瀏覽器不支援朗讀，請用 Safari 開啟。'; }, tap); }
 function whyAt(a, b) { // 播放經過關鍵時刻：停下來說明原因
-  if (!nar) return 0; if (whyM !== M) { whyM = M; whyL = whyList(M); } for (var i = 0; i < whyL.length; i++) { var w = whyL[i]; if (w.t > a && w.t <= b) { T = w.t; setPlay(false); $('nq').textContent = w.q; $('na').textContent = w.a; $('nr').hidden = false; $('stage').classList.add('nar'); cardH = $('nr').offsetHeight; $('nw').textContent = ''; if (nar === 1) whySay(); return 1; } } return 0;
+  if (!nar) return 0; if (whyM !== M) { whyM = M; whyL = whyList(M); if (nar === 1) vLoad(); } for (var i = 0; i < whyL.length; i++) { var w = whyL[i]; if (w.t > a && w.t <= b) { T = w.t; setPlay(false); $('nq').textContent = w.q; $('na').textContent = w.a; $('nr').hidden = false; $('stage').classList.add('nar'); cardH = $('nr').offsetHeight; $('nw').textContent = ''; if (nar === 1) whySay(); return 1; } } return 0;
 }
 whySet(nar); $('nrB').addEventListener('click', function () { whySet((nar + 1) % 3); if (nar === 1) say('語音解說已開啟', 1.05, null, true); else sayStop(); }); $('nSay').addEventListener('click', function () { whySay(true); }); addEventListener('click', function () { if (nar === 1 || son || sWant) sayOpen(); }); $('nGo').addEventListener('click', function () { curRate = 1; setPlay(true); }); $('nOff').addEventListener('click', function () { whySet(0); curRate = 1; setPlay(true); });
 function setPlay(v) { playing = v; if (v) whyHide(); $('pp').setAttribute('d', v ? 'M6 5h4v14H6zM14 5h4v14h-4z' : 'M7 5l12 7-12 7z'); }
@@ -653,7 +653,7 @@ var ac = null, au = null, son = false, sLast = null, cueM = null, cues = [], sWa
 var hush = function () { if (au) au.set({ eng: 0, crack: 0, wind: 0, wf: 600 }, .06); sayStop(); };
 function setSnd(v) {
   son = v; sWant = false; try { localStorage.setItem('starsnd', v ? '1' : '0'); } catch (e) {} $('wv').setAttribute('d', v ? 'M16 9q2 3 0 6M18.5 6q4.500 6 0 12' : 'M16 8l5 8M21 8l-5 8'); $('snd').setAttribute('aria-pressed', v); if (!v) return hush();
-  try { if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); au = mkAudio(ac); } ac.resume(); } catch (e) {}
+  try { if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); au = mkAudio(ac); } vNums(); ac.resume(); } catch (e) {}
 }
 $('snd').addEventListener('click', function (e) { setSnd(!son); e.stopPropagation(); });
 addEventListener('click', function () { if (sWant) setSnd(true); else if (son && ac && ac.state !== 'running') ac.resume(); }); // 上次有開聲音：第一次點畫面就恢復
@@ -661,11 +661,23 @@ document.addEventListener('visibilitychange', function () { if (!ac) return; if 
 var SS = window.speechSynthesis && window.SpeechSynthesisUtterance ? speechSynthesis : null, sayU = null, sayT = 0, sayOk = false, sayRan = false, vz = null;
 function pickV() { if (!SS) return; var L = SS.getVoices().filter(function (v) { return /^(zh|cmn)/i.test(v.lang); }), f = function (q) { return L.filter(function (v) { return q.test(v.lang.replace('_', '-')); })[0]; }; vz = f(/TW|Hant(?!-HK)/i) || f(/CN|Hans/i) || L[0] || null; }
 if (SS) { pickV(); if (SS.addEventListener) SS.addEventListener('voiceschanged', pickV); }
-function sayStop() { clearTimeout(sayT); sayU = null; if (SS && (SS.speaking || SS.pending)) try { SS.cancel(); } catch (e) {} }
-function sayOpen() { // iOS：第一次朗讀必須在手指點擊當下觸發，之後才能自動唸
+function sayStop() { vTok++; if (vEl && vOpen) try { vEl.pause(); } catch (e) {} clearTimeout(sayT); sayU = null; if (SS && (SS.speaking || SS.pending)) try { SS.cancel(); } catch (e) {} }
+function sayOpen() { if (nar === 1) vUnlock(); // iOS：第一次朗讀必須在手指點擊當下觸發，之後才能自動唸
   if (!SS || sayOk) return; sayOk = true; try { var u = new SpeechSynthesisUtterance(' '); u.volume = 0; u.lang = 'zh-TW'; sayU = u; SS.speak(u); } catch (e) {}
 }
-function say(x, rt, fail, tap) { // tap：在手指點擊當下呼叫，必須立刻 speak
+// 曉臻錄音（微軟 zh-TW-HsiaoChenNeural），檔名由文字算出；文字改了但沒重錄時，自動改用手機語音
+var VID = '85go2f,327ksz,1w392yq,pofcss,husg7e,15rpq1f,1x6ztp6,ax8oa6,1dbzjbf,btefgn,wcfht3,s4fw2r,1g493i0,111b1zr,1gka9yq,1kqjfu8,1f2gjfi,1m70n8y,vlk5yj,ljt9uv,3t04,3t07,3t06,3t01,3t00,3t03,3t02,3t0d,3t0c,3qgk8'.split(','), VU = {}, VB = {}, vEl = null, vOpen = false, vTok = 0, MUTE = 'data:audio/wav;base64,UklGRmYDAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgATElTVBoAAABJTkZPSVNGVA4AAABMYXZmNjAuMTYuMTAwAGRhdGEgAwAAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA=';
+function vid(x) { for (var h = 5381, i = 0; i < x.length; i++) h = (h * 33 ^ x.charCodeAt(i)) >>> 0; h = h.toString(36); return VID.indexOf(h) < 0 ? '' : h; }
+function clip(k) { return VU[k] || (VU[k] = fetch('voice/' + k + '.mp3').then(function (r) { if (!r.ok) throw 0; return r.blob(); }).then(function (b) { return URL.createObjectURL(b.type ? b : new Blob([b], { type: 'audio/mpeg' })); }).catch(function (e) { delete VU[k]; throw e; })); }
+function vUnlock() { if (vOpen || !window.Audio || vEl && !vEl.paused) return; try { vEl = vEl || new Audio(); vEl.src = MUTE; var p = vEl.play(); if (p) p.then(function () { vOpen = true; }, function () {}); } catch (e) {} }
+function vLoad() { whyList(M).forEach(function (w) { var k = vid(w.q + w.a); if (k) clip(k).catch(function () {}); }); }
+function vNums() { if (!ac) return; ['1', '2', '3', '4', '5', '6', '7', '8', '9', '升空'].forEach(function (x) { var k = vid(x); if (!k || VB[x]) return; VB[x] = 1; fetch('voice/' + k + '.mp3').then(function (r) { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(function (b) { return new Promise(function (y, n) { ac.decodeAudioData(b, y, n); }); }).then(function (b) { VB[x] = b; }).catch(function () { delete VB[x]; }); }); }
+function say(x, rt, fail, tap) {
+  sayStop(); var k = vid(x), tok = vTok; if (VB[x] && VB[x].duration && ac && son) { var n = ac.createBufferSource(), g = ac.createGain(); g.gain.value = 1; n.buffer = VB[x]; n.connect(g); g.connect(ac.destination); n.start(); return; }
+  if (!k || !fail && !tap || !window.Audio) return speak(x, rt, fail, tap); if (tap) vUnlock();
+  clip(k).then(function (u) { if (tok !== vTok) return; vEl = vEl || new Audio(); vEl.src = u; var p = vEl.play(); return p && p.then(function () { vOpen = true; }, function (e) { if (tok !== vTok) return; if (e && e.name === 'NotAllowedError') { if (fail) fail(); } else speak(x, rt, fail, tap); }); }, function () { if (tok === vTok) speak(x, rt, fail, tap); });
+}
+function speak(x, rt, fail, tap) { // tap：在手指點擊當下呼叫，必須立刻 speak
   if (!SS) { if (fail) fail(); return; } var busy = SS.speaking || SS.pending; sayStop(); if (!vz) pickV();
   var u = new SpeechSynthesisUtterance(x), go = function () { try { if (SS.paused) SS.resume(); SS.speak(u); } catch (e) {} }, ok = false; u.lang = vz ? vz.lang.replace('_', '-') : 'zh-TW'; if (vz) u.voice = vz; u.rate = rt || 1.25; u.volume = 1; u.onstart = function () { ok = sayOk = sayRan = true; }; sayU = u; // 留著參照，避免唸到一半被回收
   if (tap) sayOk = true; if (busy && (sayRan || !tap)) sayT = setTimeout(go, 90); else { go(); if (tap || fail) sayT = setTimeout(function () { if (ok || sayU !== u) return; try { SS.cancel(); } catch (e) {} sayT = setTimeout(go, 90); }, 800); } if (fail) setTimeout(function () { if (!ok && sayU === u) fail(); }, 2600);
