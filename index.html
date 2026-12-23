@@ -32,13 +32,13 @@ button svg{width:22px;height:22px;fill:currentColor}
 #veh{position:absolute;right:12px;top:8px;display:flex;background:rgba(31,20,28,.72);border-radius:10px}#veh button{background:none;height:44px;padding:0 10px;font-size:14px;color:var(--dim)}#veh button[aria-pressed=true]{background:var(--ink);color:#1f141c;font-weight:700}
 #top h1{height:42px}#row{flex-wrap:nowrap}#clock{white-space:nowrap}#evt{line-height:1.2}
 #orbB{position:absolute;right:122px;bottom:12px;background:rgba(31,20,28,.82);font-weight:700;padding:0 14px;display:none}#try{position:absolute;right:12px;bottom:12px;background:var(--s1);color:#1f141c;font-weight:700;padding:0 14px}#try[hidden],#gm[hidden],#gp[hidden],#gr[hidden]{display:none}
-#gr{position:absolute;inset:auto 16px 16px;margin:auto;max-width:380px;background:rgba(31,20,28,.94);border-radius:16px;padding:16px 18px}#gr h2{margin:0;font-size:24px;line-height:1.2}#gr p{margin:6px 0 0;font-size:calc(15px*var(--k));line-height:1.5}#gr .go{margin-top:12px}#gr #again{background:var(--s1);color:#1f141c;font-weight:700}
+#gr{position:absolute;inset:auto 16px 16px;margin:auto;max-width:380px;background:rgba(31,20,28,.94);border-radius:16px;padding:16px 18px}#gr h2{margin:0;font-size:24px;line-height:1.2}#gr p{margin:6px 0 0;font-size:calc(15px*var(--k));line-height:1.5}#gr .go{margin-top:12px}#gr .go{gap:8px}#gr .go button{padding:0 6px;white-space:nowrap}#gr #again{background:var(--s1);color:#1f141c;font-weight:700}
 #msg{position:absolute;inset:auto 16px 20px;text-align:center;font-size:15px;color:#1f141c}
 </style>
 <main id="stage"><canvas id="gl" tabindex="0" aria-label="3D 火箭畫面，拖曳旋轉、雙指縮放"></canvas>
 <div id="top"><h1>星鏈發射模擬</h1><div id="row"><span id="clock" class="num">T−00:10</span><span id="evt">倒數</span></div><p id="txt">載入 3D 引擎中。</p></div>
 <div id="veh" role="group" aria-label="選擇火箭"><button data-v="falcon">Falcon 9</button><button data-v="starship">Starship</button></div>
-<span class="tag" id="tg1">第一節</span><span class="tag" id="tg2">第二節</span><button id="orbB">軌道星空</button><button id="try" hidden>親手夾取</button><div id="gr" hidden role="status"><h2 id="gt"></h2><p id="gd" class="num"></p><div class="go"><button id="again">再試一次</button><button id="back">回到任務</button></div></div><div id="msg" hidden></div></main>
+<span class="tag" id="tg1">第一節</span><span class="tag" id="tg2">第二節</span><button id="orbB">軌道星空</button><button id="try" hidden>親手夾取</button><div id="gr" hidden role="status"><h2 id="gt"></h2><p id="gd" class="num"></p><div class="go"><button id="again">再試一次</button><button id="rvB">檢討</button><button id="back">回到任務</button></div></div><div id="msg" hidden></div></main>
 <style>
 #panel{flex:none;padding:10px 16px max(10px,env(safe-area-inset-bottom));width:100%}
 #panel>*{max-width:1100px;margin-inline:auto}
@@ -116,6 +116,15 @@ input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--s1);display
 <h3 id="oH">經過這座城市</h3><p id="oE"></p><ul id="pl"></ul>
 <h3>哪裡看得到</h3><p id="oG">計算中。</p>
 <p style="margin-top:20px" id="oD"></p></div></div>
+<style>#rv{position:fixed;inset:0;background:var(--bg);z-index:6;overflow-y:auto;-webkit-overflow-scrolling:touch}#rv[hidden]{display:none}#rv .in{max-width:640px;margin:auto;padding:0 16px max(28px,env(safe-area-inset-bottom))}#rv header{position:sticky;top:0;background:var(--bg);z-index:2;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0}#rv h2{margin:0;font-size:calc(22px*var(--k));line-height:1.2}#rv header div{display:flex;gap:6px}#rv h3{margin:20px 0 4px;font-size:calc(17px*var(--k))}#rv p{margin:6px 0;font-size:calc(14px*var(--k));color:var(--dim);line-height:1.5}
+#rv table{width:100%;border-collapse:collapse;font-size:calc(15px*var(--k))}#rv th,#rv td{padding:7px 4px;text-align:right;font-weight:500}#rv th:first-child{text-align:left;color:var(--dim)}#rv thead th{color:var(--dim);font-size:calc(14px*var(--k))}#rv tbody tr{border-top:1px solid rgba(251,238,232,.12)}#rv .sw{display:inline-block;width:18px;height:0;border-top:3px solid var(--s1);vertical-align:middle;margin-right:6px}#rv .sw.b{border-top:3px dashed var(--s2)}
+#rC{display:block;width:100%;touch-action:pan-y;border-radius:12px;background:var(--up);margin-top:8px;cursor:crosshair}#rT{min-height:3em;color:var(--ink)!important}#rL{list-style:none;margin:0;padding:0}#rL button{width:100%;height:auto;min-height:56px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;text-align:left;padding:10px 12px;margin-top:6px;justify-content:stretch;align-items:start}#rL i{font-style:normal;font-weight:700;width:26px;height:26px;line-height:26px;border-radius:50%;background:var(--ink);color:#1f141c;text-align:center;font-size:15px}#rL b{font-size:calc(16px*var(--k));line-height:1.6}#rL span{grid-column:2;font-size:calc(14px*var(--k));color:var(--dim);line-height:1.5;font-weight:400;white-space:normal}</style>
+<div id="rv" hidden role="dialog" aria-modal="true" aria-labelledby="rh"><div class="in"><header><h2 id="rh">飛行檢討</h2><div><button class="fz" aria-label="文字大小">字 標準</button><button id="rX">關閉</button></div></header>
+<table class="num"><thead><tr><th></th><th><i class="sw"></i>你</th><th><i class="sw b"></i>自動駕駛</th></tr></thead><tbody id="rS"></tbody></table>
+<h3>哪裡可以更好</h3><ol id="rL"></ol><p id="rO"></p>
+<h3>飛行路徑與下降速度</h3><div class="seg" role="group" aria-label="範圍"><button id="rA" aria-pressed="true">全程</button><button id="rZ" aria-pressed="false">最後 80 公尺</button></div>
+<canvas id="rC" tabindex="0" role="img" aria-label="左圖是飛行路徑，右圖是各高度的下降速度；可用左右方向鍵逐點查看"></canvas><p id="rT" class="num"></p>
+<p>自動駕駛用的是同樣的起點、風和故障時機。手指在圖上移動可看每一刻的數字。</p></div></div>
 <div id="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="sh"><form id="fm"><div style="display:flex;justify-content:space-between;align-items:start;gap:10px"><h2 id="sh">調整任務</h2><button type="button" class="fz" aria-label="文字大小">字 標準</button></div>
 <label for="sats"><span>Starlink 衛星數</span><output id="o1" class="num"></output></label><input id="sats" type="range" min="10" max="40" value="23">
 <label for="reserve"><span>第一節保留的回收燃料</span><output id="o2" class="num"></output></label><input id="reserve" type="range" min="2" max="16" step="0.5" value="5">
@@ -349,13 +358,13 @@ var HC = 56, GF = 6.1e6, GD = 275000;
 // lv 0 入門：自動油門，只管左右；1 普通：油門自己控，左右推多少就飛多快；2 真實：直接控制傾斜，有側風
 // c 狀況：0 無、1 側風、2 引擎故障、3 兩者都有
 function newCatch(lv, ship, c) {
-  var g = ship ? newDeck(lv) : newTower(lv); g.c = c || 0; g.wk = 0.012; g.sk = 1; g.bias = 0;
+  var g = ship ? newDeck(lv) : newTower(lv); g.c = c || 0; g.wk = 0.012; g.sk = 1; g.bias = 0; g.bs = Math.random() < 0.5 ? -1 : 1;
   if (g.c & 1) { g.wind = (Math.random() < 0.5 ? -1 : 1) * (9 + 5 * Math.random()); g.wk = [0.04, ship ? 0.045 : 0.06, 0.05][lv]; }
   if (g.c & 2) g.fy = g.hc + (g.y - g.hc) * (0.5 + 0.25 * Math.random());
   return g;
 }
 function engineOut(g) { // 助推器少一具（剩八成推力）；Falcon 只有一具在燒，推力掉到七成，最低推力不變
-  var k = g.kind === 'ship' ? 0.7 : 0.8; g.out = g.t || 0.01; g.F *= k; g.sk = 0.65; if (g.kind === 'ship') g.tmin = Math.min(0.9, g.tmin / k); g.bias = (Math.random() < 0.5 ? -1 : 1) * [0.05, 0.07, 0.09][g.lv];
+  var k = g.kind === 'ship' ? 0.7 : 0.8; g.out = g.t || 0.01; g.F *= k; g.sk = 0.65; if (g.kind === 'ship') g.tmin = Math.min(0.9, g.tmin / k); g.bias = g.bs * [0.05, 0.07, 0.09][g.lv];
 }
 function newTower(lv) {
   var s = lv === 2 ? (Math.random() < 0.5 ? -1 : 1) : 0, F = [90000, 75000, 46000][lv], y = [400, 480, 700][lv];
@@ -408,6 +417,34 @@ function stepCatch(g, dt) {
   }
   var tx = g.x + Math.sin(g.th) * 70;
   if (dh < (g.lv === 2 ? -4 : -7)) { g.over = 'under'; g.ot = 0; } else if (g.y < 146 && Math.min(g.x, tx) < -9 && g.x > -32) { g.over = 'tower'; g.ot = 0; g.bad = true; } else if (g.y <= 0) { g.y = 0; g.over = 'ground'; g.ot = 0; g.bad = true; } else if (g.y > 1150 || Math.abs(g.x) > 900) { g.over = 'lost'; g.ot = 0; }
+}
+
+// ===== 飛行檢討：紀錄、自動駕駛對照、找出失誤 =====
+function snap(g) { return { t: g.t, x: g.x, h: g.y - g.hc, d: -g.vy, vx: g.vx, s: Math.max(0, goalV(g)), m: g.m / g.m0, w: g.w, th: g.th }; }
+function autopilot(g0) { // 同樣的起點、同樣的風與故障，由程式完美操作一次
+  var g = JSON.parse(JSON.stringify(g0)), L = [snap(g)], n = 0; while (!g.over && g.t < 120) { steer(g, wantN(g)); if (g.lv === 2) g.thr = autoThr(g); else climb(g, yOfV(g.lv, goalV(g)), true); for (var k = 0; k < 3 && !g.over; k++) stepCatch(g, 1 / 90); if (++n % 3 === 0 || g.over) L.push(snap(g)); } return { L: L, g: g };
+}
+function band(A, h) { // 自動駕駛在這個高度附近的速度範圍與偏移
+  var hi = 0, lo = 1e9, x = 0, bd = Math.max(1.5, h * .05), k = 0, bk = 1e9; A.forEach(function (p, i) { var e = Math.abs(p.h - h); if (e < bk) { bk = e; k = i; } if (e < bd) { hi = Math.max(hi, p.d); lo = Math.min(lo, p.d); x = Math.max(x, Math.abs(p.x)); } }); var p = A[k]; return { hi: Math.max(hi, p.d), lo: Math.min(lo, p.d), x: Math.max(x, Math.abs(p.x)) };
+}
+function review(L, g, A) { // A 為自動駕駛紀錄。回傳最多三項，依嚴重程度挑選、依時間排列
+  var R = [], al = g.kind === 'ship' ? 8 : g.lim.x, F = function (v) { return Math.abs(v) < 10 ? Math.abs(v).toFixed(1) : String(Math.round(Math.abs(v))); }, add = function (i, sev, ti, tx) { R.push({ i: i, sev: sev, ti: ti, tx: tx }); }, i, a, b, n = L.length; L.forEach(function (p) { p.b = band(A, p.h); });
+  var seg = function (f, min) { var o = [], s = -1; for (var i = 0; i <= n; i++) { var y = i < n && f(L[i]); if (y && s < 0) s = i; if (!y && s >= 0) { if (L[i - 1].t - L[s].t >= min) o.push([s, i - 1]); s = -1; } } return o; };
+  var worst = function (q, f) { var k = q[0]; for (var i = q[0]; i <= q[1]; i++) if (f(L[i]) > f(L[k])) k = i; return k; }, ex = function (p) { return (p.d - p.b.hi) / (p.b.hi + 5); };
+  seg(function (p) { return p.t > 1 && p.h > -1 && p.d > p.b.hi * 1.18 + 1.5; }, .25).map(function (q) { var k = worst(q, ex), p = L[k], du = L[q[1]].t - L[q[0]].t; return [k, ex(p) * 2 + du * .25 + (p.h < 60 ? .8 : 0), p, du, q]; }).sort(function (a, b) { return b[1] - a[1]; }).slice(0, 2).forEach(function (z) {
+    var p = z[2], wait = p.h < 45 && Math.abs(p.x) > Math.max(al, p.b.x + 2), fo = g.out && L[z[4][0]].t >= g.out - .3 && L[z[4][0]].t < g.out + 2;
+    add(z[0], z[1], wait ? '沒對準就往下降' : fo ? '故障後煞車不夠快' : '降得太快', wait ? '還偏 ' + F(p.x) + ' 公尺就以 ' + F(p.d) + ' m/s 下降。先停在上方，對準了再降。' : '當時 ' + F(p.d) + ' m/s，自動駕駛在這高度約 ' + F(p.b.hi) + '，持續快了 ' + z[3].toFixed(1) + ' 秒。' + (fo ? '推力變小後要更早把速度壓下來。' : p.h < 60 ? '最後這段要慢慢放。' : '早一點開始煞車。')); });
+  var up = seg(function (p) { return p.d < -1; }, .5)[0]; if (up) { a = worst(up, function (p) { return -p.d; }); add(a, 1.2 + (L[up[1]].t - L[up[0]].t) * .3, '往上飄了', '上升了 ' + F(L[up[1]].h - L[up[0]].h) + ' 公尺，白白多燒燃料。減速時推桿別拉過「停住」線。'); }
+  var sl = seg(function (p) { return p.d >= -1 && p.h > 12 && Math.abs(p.x) < al && p.b.lo > 4 && p.d < p.b.lo * .5 - 1; }, 1.5), T = sl.reduce(function (z, q) { return z + L[q[1]].t - L[q[0]].t; }, 0); if (T > 2) { a = sl.sort(function (a, b) { return (L[b[1]].t - L[b[0]].t) - (L[a[1]].t - L[a[0]].t); })[0]; add(Math.round((a[0] + a[1]) / 2), .5 + T * .12, '對準了還降得太慢', '已經對準，卻慢了大約 ' + T.toFixed(0) + ' 秒。可以放心降快一點，省下燃料。'); }
+  var s0 = Math.sign(L[0].x), ov = 0, go = A.reduce(function (z, p) { return Math.max(z, -p.x * s0); }, 0); for (i = 1; i < n; i++) if (-L[i].x * s0 > (ov ? -L[ov].x * s0 : Math.max(al, go) + 1)) ov = i; if (ov) add(ov, .8 + Math.abs(L[ov].x) / 12, '左右衝過頭', '越過光柱 ' + F(L[ov].x) + ' 公尺。快到中心時提早放手，或先往反方向推一點。');
+  for (i = 0; i < n && !(L[i].h < 40 && Math.abs(L[i].x) > al * 1.3); i++); if (i < n && L[i].h > 0 && Math.abs(L[i].x) > L[i].b.x + 4 && !(ov && Math.abs(ov - i) < 12) && !R.some(function (r) { return r.ti === '沒對準就往下降' && Math.abs(L[r.i].t - L[i].t) < 1.5; })) add(i, 1 + Math.abs(L[i].x) / 15, '太晚對準', '只剩 ' + F(L[i].h) + ' 公尺，還偏 ' + F(L[i].x) + ' 公尺；自動駕駛這時只偏 ' + F(L[i].b.x) + '。左右要在高處先對好。');
+  if (g.over && g.over !== 'ok') { // 失敗：直接原因放最後一項
+    var o = g.over, e = L[n - 1], f = g.f, l = g.lim, z = n - 1, tx = ''; if (o === 'under' || o === 'ground') { for (z = 0; z < n - 1 && L[z].h > .5; z++); e = L[z]; }
+    var why = []; if (o === 'under' || o === 'ground') { if (Math.abs(e.x) > l.x) why.push('偏了 ' + F(e.x) + ' 公尺（上限 ' + l.x + '）'); if (Math.abs(e.d) > l.vy) why.push('下降 ' + F(e.d) + ' m/s（上限 ' + l.vy + '）'); if (Math.abs(e.vx) > l.vx) why.push('橫移 ' + F(e.vx) + ' m/s（上限 ' + l.vx + '）'); if (Math.abs(e.th) > l.th) why.push('傾斜 ' + F(e.th * 57.3) + ' 度（上限 ' + F(l.th * 57.3) + '）'); tx = '到機械臂高度時' + (why.length ? why.join('、') : '沒能停住') + '，所以夾不到。'; }
+    if (o === 'hard') tx = '觸到甲板時 ' + F(f.vy) + ' m/s，上限是 ' + l.vy + '。'; if (o === 'tip') { if (Math.abs(f.th) > l.th) why.push('傾斜 ' + F(f.th * 57.3) + ' 度（上限 ' + F(l.th * 57.3) + '）'); if (Math.abs(f.vx) > l.vx) why.push('橫移 ' + F(f.vx) + ' m/s（上限 ' + l.vx + '）'); tx = '觸到甲板時' + why.join('、') + '。'; }
+    if (o === 'edge') tx = '落點離中心 ' + F(f.x) + ' 公尺，壓到邊緣。'; if (o === 'tower') tx = '在機械臂上方 ' + F(e.h) + ' 公尺處，往左偏了 ' + F(e.x) + ' 公尺，碰到塔身。'; if (o === 'sea') tx = '落水時離平台中心 ' + F(e.x) + ' 公尺。'; if (o === 'lost') tx = '離目標太遠了。'; if (g.m <= 0) tx += '燃料也用完了。';
+    R = R.filter(function (r) { return Math.abs(r.i - z) > 3; }); add(z, 99, { under: '沒夾到', ground: '沒夾到', hard: '落地太重', tip: '箭體倒下', edge: '壓到邊緣', tower: '撞上發射塔', sea: '落海', lost: '飛離航線' }[o], tx); }
+  return R.sort(function (a, b) { return b.sev - a.sev; }).slice(0, 3).sort(function (a, b) { return a.i - b.i; });
 }
 
 </script>
@@ -861,7 +898,7 @@ var tOfY = function (y) { var v = 1 - y, m = G ? G.tmin : .3; return v < .12 ? 0
 function gameUI(on) { ['tel', 'tl', 'ctl', 'veh'].forEach(function (i) { $(i).style.display = on ? 'none' : ''; }); $('gm').hidden = $('gp').hidden = !on; $('gr').hidden = true; if (on) { $('try').hidden = true; $('orbB').style.display = 'none'; } $('lvl').textContent = '難度：' + LV[gLv]; $('cond').textContent = '狀況：' + CN[gC]; if (!on) buildTL(); }
 function startGame() {
   if (!G) { gSave = { M: M, P: P, T: T, play: playing, ci: ci }; if (!M.landing) { M = simulate(DEF[M.big ? 'starship' : 'falcon']); P = M.P; } setPlay(false); }
-  G = newCatch(gLv, !M.big, gC);  G.wx = M.big ? 0 : M.shipX; $('m1').firstChild.nodeValue = M.big ? '離機械臂' : '離甲板'; G.thr = autoThr(G); pg.x = .5; pg.y = gLv === 2 ? yOfT(G.thr) : yOfV(gLv, -G.vy); pg.onY = false; $('top').className = 'game'; $('lx').textContent = gLv === 2 ? '傾斜' : '左右'; $('ly').textContent = gLv === 2 ? '油門' : '上下'; $('hvt').textContent = gLv === 2 ? (M.big ? '懸停' : '最小推力') : '停住'; $('yt').textContent = gLv === 2 ? '全推力' : '上升'; $('yb').textContent = gLv === 2 ? '熄火' : '降得快'; pg.on = false; keysG = {}; ci = 0; ua = 0; ue = 0; uz = 1; gameUI(true);
+  G = newCatch(gLv, !M.big, gC);  G.g0 = JSON.stringify(G); G.L = [snap(G)]; G.wx = M.big ? 0 : M.shipX; $('m1').firstChild.nodeValue = M.big ? '離機械臂' : '離甲板'; G.thr = autoThr(G); pg.x = .5; pg.y = gLv === 2 ? yOfT(G.thr) : yOfV(gLv, -G.vy); pg.onY = false; $('top').className = 'game'; $('lx').textContent = gLv === 2 ? '傾斜' : '左右'; $('ly').textContent = gLv === 2 ? '油門' : '上下'; $('hvt').textContent = gLv === 2 ? (M.big ? '懸停' : '最小推力') : '停住'; $('yt').textContent = gLv === 2 ? '全推力' : '上升'; $('yb').textContent = gLv === 2 ? '熄火' : '降得快'; pg.on = false; keysG = {}; ci = 0; ua = 0; ue = 0; uz = 1; gameUI(true);
   $('evt').textContent = M.big ? '親手夾取' : '親手降落'; $('txt').textContent = (M.big ? ['左手控制左右，把助推器移進藍色光柱；放手就停住。下降放手會自動，想快想慢再用右手拉。', '左手左右、右手上下速度，跟著空心圓圈拉就對了。一定要從上方進入機械臂。', '左手傾斜、右手油門，還有側風。一定要從上方進入機械臂，掉到下面就失敗。'] : ['左手控制左右，把火箭移進藍色光柱；放手就停住。下降放手會自動，想快想慢再用右手拉。', '左手左右、右手上下速度，跟著空心圓圈拉。甲板會隨浪起伏，輕輕放下。', '左手傾斜、右手油門。推力最小也比火箭重，懸停不了：先熄火落下，再抓時機點火煞住。'])[gLv]; if (gC) $('txt').textContent = ['', '強側風會一直把火箭往旁邊推，陣風時大時小。看「水平偏移」下方箭頭，那是風吹的方向，提早往反方向補。', '途中引擎會突然故障：推力變小、箭體歪一下。平常就別降太快，留點餘裕。', '強側風，再加上途中引擎故障。先求穩，降慢一點。'][gC]; $('txt').style.visibility = ''; $('tg1').style.display = $('tg2').style.display = 'none';
 }
 function endGame() { if (!G) return; G = null; hush(); $('evt').style.color = ''; M = gSave.M; P = gSave.P; T = gSave.T; ci = gSave.ci; $('top').className = ''; $('txt').style.visibility = ''; $('cam').textContent = cams[ci]; lastK = ''; gameUI(false); setPlay(false); buildHud(); }
@@ -878,7 +915,7 @@ function gameFrame(dt) {
     var kx = (keysG.ArrowRight ? 1 : 0) - (keysG.ArrowLeft ? 1 : 0), ky = (keysG.ArrowUp ? 1 : 0) - (keysG.ArrowDown ? 1 : 0), hy = pg.onY || ky; if (ky) pg.y = clamp(pg.y - ky * dt * .6, 0, 1); if (!pg.on) { if (kx) pg.x = clamp(pg.x + kx * dt * 1.6, 0, 1); else pg.x += (.5 - pg.x) * Math.min(1, dt * 9); }
     var n = clamp((pg.x - .5) * 2, -1, 1); if (Math.abs(n) < .06) n = 0; steer(G, n); if (G.lv === 2) G.thr = tOfY(pg.y); else climb(G, pg.y, hy); if (!G.lv && !hy) pg.y += (yOfV(0, goalV(G)) - pg.y) * Math.min(1, dt * 8);
   }
-  G.wp = (G.wp || 0) + G.w * dt * 3.5; var was = G.over; for (var i = 0, q = Math.max(1, Math.ceil(dt / .01)); i < q; i++) stepCatch(G, dt / q); if (G.over && !G.told && G.ot > .9) { G.told = true; gameOver(); }
+  G.wp = (G.wp || 0) + G.w * dt * 3.5; var was = G.over; for (var i = 0, q = Math.max(1, Math.ceil(dt / .01)); i < q; i++) { stepCatch(G, dt / q); if (!was && (G.over || G.t - G.L[G.L.length - 1].t > .1)) { if (!G.fin) G.L.push(snap(G)); G.fin = !!G.over; } } if (G.over && !G.told && G.ot > .9) { G.told = true; gameOver(); }
   var dh = G.y - G.hc, sug = Math.max(0, goalV(G)), d = -G.vy; $('clock').textContent = G.t.toFixed(1) + ' 秒'; if (G.out && !G.said) { G.said = true; $('evt').textContent = '引擎故障！'; $('txt').textContent = G.kind === 'ship' ? '推力只剩七成。提早煞車，建議速度已經調低。' : '一具引擎熄火，推力只剩八成。提早煞車，建議速度已經調低。'; } $('evt').style.color = G.out && G.t < G.out + 5 && !G.over ? 'var(--s1)' : ''; $('txt').style.visibility = G.t > 7 && !(G.out && G.t < G.out + 5) ? 'hidden' : '';
   var pct = function (v, a, b) { return a + clamp(v, 0, 1) * (b - a) + '%'; }, hid = G.lv === 2 || G.over ? 'none' : ''; $('tipX').style.display = hid; $('tipY').style.display = G.lv === 1 ? hid : 'none'; $('tipX').style.left = pct(.5 + wantN(G) / 2, 16, 84); $('tipY').style.top = pct(G.lv === 2 ? 0 : yOfV(G.lv, goalV(G)), 17, 83); $('kx').style.left = pct(pg.x, 16, 84); $('ky').style.top = pct(pg.y, 17, 83);
   gst('m1', String(Math.round(dh) || 0), 'm', dh < -.5 && !G.over ? 'bad' : ''); $('m2').firstChild.nodeValue = d < -.05 ? '上升' : '下降'; gst('m2', Math.abs(d).toFixed(Math.abs(d) < 10 ? 1 : 0), 'm/s', d < -1 ? 'bad' : dh < 0 ? '' : d > sug * 1.18 + 1 ? 'bad' : 'good', d < -1 ? '油門太大' : dh > 0 && !G.over ? sug < 1 ? '先停住對準' : '建議 ' + sug.toFixed(0) + (d > sug * 1.18 + 1 ? '，太快' : d < sug * .5 - 1 ? '，偏慢' : '') : ''); gst('m3', Math.abs(G.x).toFixed(Math.abs(G.x) < 10 ? 1 : 0), 'm', Math.abs(G.x) < (G.kind === 'ship' ? 8 : G.lim.x) ? 'good' : '', (Math.abs(G.x) < (G.kind === 'ship' ? 8 : G.lim.x) ? '對準了' : G.x > 0 ? '往左移' : '往右移') + (G.wind ? ' 風' + (G.w > 0 ? '→' : '←') + Math.abs(G.w).toFixed(0) : ''));
@@ -892,11 +929,48 @@ function gameFrame(dt) {
   addEventListener('keydown', function (e) { if (G && /^Arrow/.test(e.key)) { keysG[e.key] = 1; e.preventDefault(); } if (G && e.key === 'Escape') endGame(); }); addEventListener('keyup', function (e) { delete keysG[e.key]; }); addEventListener('blur', function () { keysG = {}; });
   $('try').addEventListener('click', function () { startGame(); $('padX').focus({ preventScroll: true }); }); $('redo').addEventListener('click', startGame); $('again').addEventListener('click', startGame); $('quit').addEventListener('click', endGame); $('back').addEventListener('click', endGame); $('lvl').addEventListener('click', function () { gLv = (gLv + 1) % 3; startGame(); }); $('cond').addEventListener('click', function () { gC = (gC + 1) % 4; startGame(); });
 })();
+// ---------- 飛行檢討 ----------
+var RV = null; (function () {
+  var cvs = $('rC'), num = function (v, n) { return v.toFixed(n); };
+  function open() {
+    if (!G || !G.over) return; var A = autopilot(JSON.parse(G.g0)), end = function (L, g) { return g.f || L[L.length - 1]; }; RV = { L: G.L, A: A.L, R: review(G.L, G, A.L), ship: G.kind === 'ship', al: G.kind === 'ship' ? 8 : G.lim.x, zoom: false, i: 0, out: G.out };
+    var me = G.over === 'ok', a = end(G.L, G), b = end(A.L, A.g), last = G.L[G.L.length - 1], bl = A.L[A.L.length - 1], sp = function (e) { return Math.abs(e.d !== undefined ? e.d : e.vy); };
+    var rows = [['結果', me ? G.score + ' 分' : '失敗', A.g.over === 'ok' ? A.g.score + ' 分' : '失敗'], ['花費時間', num(last.t, 1) + ' 秒', num(bl.t, 1) + ' 秒'], ['剩餘燃料', Math.round(last.m * 100) + '%', Math.round(bl.m * 100) + '%'], [RV.ship ? '觸地速度' : '夾住時速度', me || G.f ? num(sp(a), 1) + ' m/s' : '無', num(sp(b), 1) + ' m/s'], ['離中心', num(Math.abs(me || G.f ? a.x : last.x), 1) + ' m', num(Math.abs(b.x), 1) + ' m']], tb = $('rS'); tb.textContent = '';
+    rows.forEach(function (q) { var tr = document.createElement('tr'); q.forEach(function (x, i) { var c = document.createElement(i ? 'td' : 'th'); c.textContent = x; tr.appendChild(c); }); tb.appendChild(tr); });
+    var ul = $('rL'); ul.textContent = ''; RV.R.forEach(function (q, k) { var li = document.createElement('li'), bt = document.createElement('button'), n = document.createElement('i'), t = document.createElement('b'), d = document.createElement('span'); n.textContent = k + 1; t.textContent = '第 ' + num(RV.L[q.i].t, 1) + ' 秒　' + q.ti; d.textContent = q.tx; bt.append(n, t, d); bt.addEventListener('click', function () { RV.i = q.i; zoom(RV.L[q.i].h < 80); cvs.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); }); li.appendChild(bt); ul.appendChild(li); });
+    $('rO').textContent = RV.R.length ? '點一項，圖上會標出那一刻。' : '沒有明顯失誤，和自動駕駛差不多。' + (gLv < 2 ? '可以試試更高難度，或加上側風、故障。' : gC < 3 ? '可以加上側風或故障挑戰看看。' : '這已經是最難的組合了。');
+    RV.i = RV.R.length ? RV.R[RV.R.length - 1].i : RV.L.length - 1; $('rv').hidden = false; $('rv').scrollTop = 0; zoom(false); $('rX').focus({ preventScroll: true });
+  }
+  function close() { $('rv').hidden = true; RV = null; if (G) $('rvB').focus({ preventScroll: true }); }
+  function zoom(z) { RV.zoom = z; $('rA').setAttribute('aria-pressed', !z); $('rZ').setAttribute('aria-pressed', z); draw(); }
+  var tick = function (span, n) { var p = Math.pow(10, Math.floor(Math.log10(span / n))), q = span / n / p; return p * (q > 5 ? 10 : q > 2 ? 5 : q > 1 ? 2 : 1); };
+  function draw() {
+    if (!RV) return; var d = Math.min(3, devicePixelRatio || 1), W = cvs.clientWidth, H = Math.round(Math.min(380, Math.max(290, W * .85))); cvs.style.height = H + 'px'; cvs.width = W * d; cvs.height = H * d; var g = cvs.getContext('2d'); g.scale(d, d);
+    var fs = 12 * Math.min(FS, 1.25), z = RV.zoom, all = RV.L.concat(RV.A), top = z ? 80 : Math.max.apply(null, all.map(function (p) { return p.h; })), bot = Math.min(0, Math.max(-30, Math.min.apply(null, all.map(function (p) { return p.h; })))), T = fs * 3 + 20, B = H - fs - 14, Lm = fs * 2.3 + 8, gap = 20, pw = (W - Lm - gap - 12) / 2, vis = all.filter(function (p) { return p.h <= top * 1.02; });
+    var Y = function (h) { return B - (h - bot) / (top * 1.04 - bot) * (B - T); }, ext = function (f, inc) { var v = vis.map(f).concat(inc), a = Math.min.apply(null, v), b = Math.max.apply(null, v), m = (b - a) * .07; return [a - m, b + m]; }, xr = ext(function (p) { return p.x; }, [-RV.al * 1.5, RV.al * 1.5]), vr = ext(function (p) { return p.d; }, [0, 6]), P = [{ x0: Lm, r: xr, f: function (p) { return p.x; }, n: '路徑（左右偏移 m）' }, { x0: Lm + pw + gap, r: vr, f: function (p) { return p.d; }, n: '下降速度 m/s' }];
+    g.font = '500 ' + fs + 'px "Noto Sans TC",sans-serif'; g.textBaseline = 'middle'; var st = tick(top, 4); g.fillStyle = '#c9b1b3'; g.textAlign = 'left'; g.fillText('高度 m', 8, fs * .5 + 8);
+    P.forEach(function (q, k) {
+      q.X = function (v) { return q.x0 + (v - q.r[0]) / (q.r[1] - q.r[0]) * pw; }; g.save(); g.beginPath(); g.rect(q.x0, T, pw, B - T); g.clip();
+      if (!k) { g.fillStyle = 'rgba(142,211,255,.13)'; g.fillRect(q.X(-RV.al), T, q.X(RV.al) - q.X(-RV.al), B - T); } g.lineWidth = 1; g.strokeStyle = 'rgba(251,238,232,.1)'; for (var h = 0; h <= top; h += st) { g.beginPath(); g.moveTo(q.x0, Y(h)); g.lineTo(q.x0 + pw, Y(h)); g.stroke(); } g.strokeStyle = 'rgba(251,238,232,.32)'; g.beginPath(); g.moveTo(q.X(0), T); g.lineTo(q.X(0), B); g.moveTo(q.x0, Y(0)); g.lineTo(q.x0 + pw, Y(0)); g.stroke();
+      [[RV.A, '#8ed3ff', [6, 5]], [RV.L, '#ff7a59', []]].forEach(function (s) { g.strokeStyle = s[1]; g.setLineDash(s[2]); g.lineWidth = 2; g.lineJoin = 'round'; g.beginPath(); s[0].forEach(function (p, i) { g[i ? 'lineTo' : 'moveTo'](q.X(q.f(p)), Y(p.h)); }); g.stroke(); g.setLineDash([]); }); g.restore();
+      g.fillStyle = '#c9b1b3'; g.textAlign = 'center'; var sx = tick(q.r[1] - q.r[0], 3); for (var v = Math.ceil(q.r[0] / sx) * sx; v <= q.r[1]; v += sx) { var px = q.X(v); if (px > q.x0 + 6 && px < q.x0 + pw - 6) g.fillText(String(Math.round(Math.abs(v))), px, B + fs * .5 + 6); } g.fillStyle = '#fbeee8'; g.textAlign = 'left'; g.fillText(q.n, q.x0, fs * 2 + 12);
+      if (RV.out) { var o = RV.L.find(function (p) { return p.t >= RV.out; }); if (o && o.h < top) { g.strokeStyle = 'rgba(255,213,138,.7)'; g.setLineDash([2, 4]); g.beginPath(); g.moveTo(q.x0, Y(o.h)); g.lineTo(q.x0 + pw, Y(o.h)); g.stroke(); g.setLineDash([]); if (k) { g.fillStyle = '#ffd58a'; g.textAlign = 'left'; g.fillText('引擎故障', q.x0 + 6, Y(o.h) - fs * .7); } } }
+    });
+    g.fillStyle = '#c9b1b3'; g.textAlign = 'right'; for (var h2 = 0; h2 <= top; h2 += st) g.fillText(String(Math.round(h2)), Lm - 6, Y(h2));
+    var c = RV.L[RV.i]; P.forEach(function (q) { var used = []; if (c.h <= top * 1.04 && c.h >= bot) { g.strokeStyle = 'rgba(251,238,232,.5)'; g.lineWidth = 1; g.beginPath(); g.moveTo(q.x0, Y(c.h)); g.lineTo(q.x0 + pw, Y(c.h)); g.stroke(); g.fillStyle = '#ff7a59'; g.strokeStyle = '#fbeee8'; g.lineWidth = 2; g.beginPath(); g.arc(q.X(q.f(c)), Y(c.h), 5.5, 0, TAU); g.fill(); g.stroke(); }
+      RV.R.map(function (r, k) { return [r, k]; }).reverse().forEach(function (z2) { var r = z2[0], k = z2[1], p = RV.L[r.i]; if (p.h > top || p.h < bot) return; var x = q.X(q.f(p)), y = clamp(Y(p.h), T + 9, B - 9), dx = x > q.x0 + pw - 30 ? -17 : 17, nx = x + dx; while (used.some(function (u) { return Math.abs(u[0] - nx) < 19 && Math.abs(u[1] - y) < 19; })) y -= 5; y = Math.max(y, T + 9); used.push([nx, y]); g.fillStyle = '#fbeee8'; g.strokeStyle = '#2d1f29'; g.lineWidth = 2; g.beginPath(); g.arc(nx, y, 9, 0, TAU); g.fill(); g.stroke(); g.fillStyle = '#1f141c'; g.textAlign = 'center'; g.font = '700 12px "Noto Sans TC",sans-serif'; g.fillText(k + 1, nx, y + .5); }); });
+    RV.P = P; RV.Y = Y; RV.pw = pw; $('rT').textContent = '第 ' + num(c.t, 1) + ' 秒，高 ' + Math.round(c.h) + ' 公尺：' + (c.d < -.05 ? '上升 ' : '下降 ') + num(Math.abs(c.d), 1) + ' m/s（自動駕駛下降約 ' + num(band(RV.A, c.h).hi, 1) + '），偏' + (Math.abs(c.x) < .05 ? '移 0' : (c.x > 0 ? '右 ' : '左 ') + num(Math.abs(c.x), 1)) + ' 公尺，燃料 ' + Math.round(c.m * 100) + '%';
+  }
+  var dn = false, pick = function (e) { if (!RV) return; var r = cvs.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, q = RV.P[x < RV.P[1].x0 - 8 ? 0 : 1], b = 1e9; RV.L.forEach(function (p, i) { var dx = (q.X(q.f(p)) - x) * .6, dy = RV.Y(p.h) - y, k = dx * dx + dy * dy; if (k < b) { b = k; RV.i = i; } }); draw(); };
+  cvs.addEventListener('pointerdown', function (e) { dn = true; pick(e); }); cvs.addEventListener('pointermove', function (e) { if (dn || e.pointerType === 'mouse') pick(e); }); ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (n) { cvs.addEventListener(n, function () { dn = false; }); });
+  addEventListener('keydown', function (e) { if (!RV) return; if (e.key === 'Escape') { close(); e.stopImmediatePropagation(); } else if (/^Arrow(Left|Right)$/.test(e.key) && document.activeElement === cvs) { RV.i = clamp(RV.i + (e.key === 'ArrowRight' ? 1 : -1), 0, RV.L.length - 1); draw(); e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+  $('rvB').addEventListener('click', open); $('rX').addEventListener('click', close); $('rA').addEventListener('click', function () { zoom(false); }); $('rZ').addEventListener('click', function () { zoom(true); }); addEventListener('resize', draw);
+})();
 // ---------- 字級 ----------
 var FS = 1, FI = 0; (function () {
   var V = [1, 1.2, 1.45], N = ['標準', '大', '特大']; try { FI = Math.min(2, Math.max(0, +localStorage.getItem('starfont') || 0)); } catch (e) {}
   var ap = function () { FS = V[FI]; document.documentElement.style.setProperty('--k', FS); document.querySelectorAll('.fz').forEach(function (b) { b.textContent = '字 ' + N[FI]; }); try { localStorage.setItem('starfont', FI); } catch (e) {} };
-  document.querySelectorAll('.fz').forEach(function (b) { b.addEventListener('click', function () { FI = (FI + 1) % 3; ap(); if (OP.open) dispatchEvent(new Event('resize')); }); }); ap();
+  document.querySelectorAll('.fz').forEach(function (b) { b.addEventListener('click', function () { FI = (FI + 1) % 3; ap(); if (OP.open || RV) dispatchEvent(new Event('resize')); }); }); ap();
 })();
 // ---------- 軌道與星空 ----------
 var OP = { open: false }, CITY = [['台北', 25.04, 121.56, 'Asia/Taipei', '台灣'], ['桃園', 24.99, 121.3, 'Asia/Taipei', '台灣'], ['新竹', 24.81, 120.97, 'Asia/Taipei', '台灣'], ['台中', 24.15, 120.67, 'Asia/Taipei', '台灣'], ['嘉義', 23.48, 120.45, 'Asia/Taipei', '台灣'], ['台南', 22.99, 120.21, 'Asia/Taipei', '台灣'], ['高雄', 22.63, 120.3, 'Asia/Taipei', '台灣'], ['花蓮', 23.98, 121.6, 'Asia/Taipei', '台灣'], ['台東', 22.76, 121.14, 'Asia/Taipei', '台灣'], ['澎湖', 23.57, 119.58, 'Asia/Taipei', '台灣'], ['東京', 35.68, 139.69, 'Asia/Tokyo', '世界'], ['沖繩', 26.21, 127.68, 'Asia/Tokyo', '世界'], ['首爾', 37.57, 126.98, 'Asia/Seoul', '世界'], ['香港', 22.32, 114.17, 'Asia/Hong_Kong', '世界'], ['新加坡', 1.35, 103.82, 'Asia/Singapore', '世界'], ['曼谷', 13.76, 100.5, 'Asia/Bangkok', '世界'], ['新德里', 28.61, 77.21, 'Asia/Kolkata', '世界'], ['杜拜', 25.2, 55.27, 'Asia/Dubai', '世界'], ['開羅', 30.04, 31.24, 'Africa/Cairo', '世界'], ['倫敦', 51.51, -0.13, 'Europe/London', '世界'], ['紐約', 40.71, -74.01, 'America/New_York', '世界'], ['休士頓', 29.76, -95.37, 'America/Chicago', '世界'], ['洛杉磯', 34.05, -118.24, 'America/Los_Angeles', '世界'], ['檀香山', 21.31, -157.86, 'Pacific/Honolulu', '世界'], ['雪梨', -33.87, 151.21, 'Australia/Sydney', '世界'], ['聖保羅', -23.55, -46.63, 'America/Sao_Paulo', '世界']];
@@ -982,7 +1056,7 @@ function step(dt) {
   if (playing) { var net = inNet(T), r = ri ? rates[ri] : autoRate(); if (net) r = Math.min(r, ri ? 5 : 1.5); curRate += (r - curRate) * Math.min(1, dt * 3); T += dt * curRate; if (T >= M.end) { T = M.end; setPlay(false); } }
   hud(); draw3(); sound(st1(T), st2(T));
 }
-function loop(n) { requestAnimationFrame(loop); var dt = last ? (n - last) / 1000 : 0; last = n; if (window.__hold || document.hidden || OP.open) return; if (dt > .034 && dt < .5) slow++; if (++frames > 90) { if (slow > 45 && window.__slow) window.__slow(); slow = frames = 0; } step(Math.min(dt, .1)); }
+function loop(n) { requestAnimationFrame(loop); var dt = last ? (n - last) / 1000 : 0; last = n; if (window.__hold || document.hidden || OP.open || RV) return; if (dt > .034 && dt < .5) slow++; if (++frames > 90) { if (slow > 45 && window.__slow) window.__slow(); slow = frames = 0; } step(Math.min(dt, .1)); }
 window.__game = function () { return G; }; window.__step = function (d) { step(d); };
 window.__at = function (t) { T = t; hud(); draw3(); };
 setPlay(playing); requestAnimationFrame(loop);
