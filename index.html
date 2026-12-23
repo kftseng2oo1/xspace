@@ -66,11 +66,11 @@ button svg{width:22px;height:22px;fill:currentColor}
 .knob{position:absolute;width:56px;height:56px;margin:-28px;border-radius:50%;background:var(--s1);box-shadow:0 0 0 4px rgba(31,20,28,.5)}#kx{top:50%}#ky{left:42%;background:var(--s2)}
 .tip{position:absolute;width:68px;height:68px;margin:-34px;border-radius:50%;border:3px solid var(--ink)}#tipX{top:50%}#tipY{left:42%}
 #top.game h1{display:none}
-#gb{display:flex;gap:8px;margin-top:8px}#gb button{flex:1}
+#gb{display:flex;gap:8px;margin-top:8px}#gb button{flex:1 1 auto;padding:0 6px;font-size:15px;white-space:nowrap}#gb{gap:6px}@media(max-width:385px){#gb button{font-size:14px;padding:0 3px}}
 </style><div id="gm" class="num" hidden><div id="m1">離機械臂<strong></strong><span></span></div><div id="m2">下降<strong></strong><span></span></div><div id="m3">水平偏移<strong></strong><span></span></div></div>
 <div id="gp" hidden><div id="pads"><div class="pad" id="padX" tabindex="0" aria-label="左右控制，可用左右方向鍵"><b id="lx">左右</b><i class="rx"></i><i class="c"></i><span style="left:10px;bottom:6px">往左</span><span style="right:10px;bottom:6px">往右</span><div class="tip" id="tipX"></div><div class="knob" id="kx"></div></div>
 <div class="pad" id="padY" tabindex="0" aria-label="上下控制，可用上下方向鍵"><b id="ly">上下</b><i class="ry"></i><i class="hv" id="hv"></i><span id="hvt" style="right:8px">停住</span><span id="yt" style="right:8px;top:6px">上升</span><span id="yb" style="right:8px;bottom:6px">降得快</span><div class="tip" id="tipY"></div><div class="knob" id="ky"></div></div></div>
-<div id="gb"><button id="quit">離開</button><button id="lvl">難度：入門</button><button id="redo">重來</button></div></div>
+<div id="gb"><button id="quit">離開</button><button id="lvl">難度：入門</button><button id="cond">狀況：無</button><button id="redo">重來</button></div></div>
 <div id="tel"><div class="st" id="s1"></div><div class="st" id="s2"></div></div>
 <canvas id="tl" tabindex="0" role="slider" aria-label="任務時間軸" aria-valuemin="-10"></canvas>
 <div id="ctl">
@@ -194,7 +194,7 @@ var RE = 6371000, MU = 3.986e14, G0 = 9.80665, OM = 5.2e-5; // OM：地球自轉
 // 兩種火箭的參數（公開或推估值）
 var VEH = {
   falcon: { S1: { dry: 25600, prop: 411000, Fsl: 7607e3, Fvac: 8227e3, isl: 283, ivac: 312, n: 9, len: 47.7 }, S2: { dry: 4000, prop: 107500, F: 981e3, isp: 348, n: 1 }, fair: 1900, sat: 575, ht: 265000, area: 21.2, apo: 122000, coast: 4, t0: 8, tp: 142, b0: 69, b1: 84, th0: 0.92 },
-  starship: { S1: { dry: 275000, prop: 3470000, Fsl: 80e6, Fvac: 86e6, isl: 327, ivac: 350, n: 33, len: 72.3 }, S2: { dry: 150000, prop: 1580000, F: 16e6, isp: 369, n: 6 }, fair: 0, sat: 2000, ht: 175000, area: 63.6, apo: 90000, coast: 2.5, t0: 8, tp: 135, b0: 58, b1: 70, th0: 0.92, gmax: 22.25, re: [7839.7, -80.6, 48.4, -9.4, 12.7], bp: 3.17, bd: 9, bt: 0.76 }
+  starship: { S1: { dry: 275000, prop: 3470000, Fsl: 80e6, Fvac: 86e6, isl: 327, ivac: 350, n: 33, len: 72.3 }, S2: { dry: 150000, prop: 1580000, F: 16e6, isp: 369, n: 6 }, fair: 0, sat: 2000, ht: 175000, area: 63.6, apo: 90000, coast: 2.5, t0: 8, tp: 135, b0: 58, b1: 70, th0: 0.92, gmax: 22.25, re: [7839.7, -80.6, 48.4, -9.4, 12.7], bp: 3.17, bd: 9, bt: 0.76, hb: 843 }
 };
 function rho(h) { return h > 140000 ? 0 : 1.225 * Math.exp(-h / (h < 11000 ? 8500 - h * 0.08 : 7000 + 200 * Math.min(1, (h - 11000) / 60000))); }
 function snd(h) { return h < 11000 ? 340 - 45 * h / 11000 : 295; }
@@ -306,7 +306,7 @@ function simulate(P) {
       if (done >= 2 && m1 > 0) {
         var tgt = done === 2 ? 110 : 0, vt = done === 2 ? 26 : 0.8, h3 = Math.max(0.3, hh - tgt), ay = (vb.y * vb.y - vt * vt) / (2 * h3) + G0; if (-vb.y < vt) ay = G0 * 0.9;
         if (done === 2 && (hh < 125 || -vb.y < 30)) done = 3;
-        var ax = Math.max(-0.3 * ay, Math.min(0.3 * ay, -vb.x * 0.5)); nB = done === 2 ? 13 : hh > 45 ? 5 : 3; var fm = F1 * 0.92 * nB; thrB = Math.min(1, Math.max(0.3, Mb * Math.sqrt(ax * ax + ay * ay) / fm)); F = fm * thrB; pb += (Math.atan2(ay, ax) - pb) * 0.05;
+        var ax = Math.max(-0.3 * ay, Math.min(0.3 * ay, -vb.x * 0.5)); nB = done === 2 ? 12 : hh > 45 ? 5 : 3; var fm = F1 * 0.92 * nB; thrB = Math.min(1, Math.max(0.3, Mb * Math.sqrt(ax * ax + ay * ay) / fm)); F = fm * thrB; pb += (Math.atan2(ay, ax) - pb) * 0.05;
       }
       m1 = Math.max(0, m1 - F / (S1.isl + 15) / G0 * dt); step(b, F, pb, Mb, vb.y < 0 || hb < 60000 ? cda : 20);
       if (done && hb < 45000 && vb.y < 0) { var ex = out.miss > 3000 ? 0 : -x / Math.max(12, hh / Math.max(60, -vb.y)) - vb.x; b.vt += Math.max(-1, Math.min(1, ex / 15)) * Math.min(12, 0.4 * dB) * dt; }
@@ -327,10 +327,10 @@ function simulate(P) {
       if (!fl) {
         var sink = h > 78000 ? R0[2] : h > 60000 ? R0[3] : h > 40000 ? R0[4] : 150, cl = Math.max(-0.6, Math.min(1, (-v.y - sink) / 40)) * 0.7 * Math.min(1, M / 1.5), aoa = 1.12 + (1.571 - 1.12) * (1 - Math.min(1, M / 2.5)); p += (fp + aoa - p) * 0.02;
         step(d, 0, p, m, A); d.vr += cl * D0 * dt * Math.cos(fp); d.vt -= cl * D0 * dt * Math.sin(fp);
-        if (sub && h - hc < 620) { fl = 1; T0 = td; E('flip', td); }
+        if (T0) { n = 3; thr = 0.4 * Math.min(1, td - T0); if (td - T0 >= 1) { fl = 1; T0 = td; E('flip', td); } } else if (sub && h - hc < V.hb) { T0 = td; out.burn2 = td; }
       } else {
         var u = Math.min(1, (td - T0) / 5), hh = Math.max(0.3, h - hc), ay = (v.y * v.y - 0.6) / (2 * hh) + G0, ax = -v.x * 0.35; if (-v.y < 0.9) ay = G0 * 0.9;
-        var e = u * u * (3 - 2 * u); p = (Math.PI / 2 + 0.16 * Math.sin(Math.PI * Math.min(1, (td - T0 - 2.5) / 6)) * (td - T0 > 2.5 && td - T0 < 8.5 ? 1 : 0)) * e; n = 3; var ac = ay - G0 * 0; thr = Math.min(1, m * ay / (3 * 2.45e6)); prop -= thr * 3 * 2.45e6 / 340 / G0 * dt;
+        var e = u * u * (3 - 2 * u); p = (Math.PI / 2 + 0.16 * Math.sin(Math.PI * Math.min(1, (td - T0 - 2.5) / 6)) * (td - T0 > 2.5 && td - T0 < 8.5 ? 1 : 0)) * e; n = td - T0 < 8.5 ? 3 : 2; var ac = ay - G0 * 0; thr = Math.min(1, m * ay / (n * 2.45e6)); prop -= thr * n * 2.45e6 / 340 / G0 * dt;
         step(d, 0, p, m, 0); d.vr += ac * dt; d.vt += ax * dt;
       }
       td += dt; if (i++ % (h > 30000 ? 20 : 4) === 0) rec(D, td, d, p, thr, n, Math.max(0, prop / S2.prop));
@@ -347,8 +347,17 @@ function simulate(P) {
 // ===== 親手夾取：玩家控制油門與傾斜，2D 剛體近似 =====
 var HC = 56, GF = 6.1e6, GD = 275000;
 // lv 0 入門：自動油門，只管左右；1 普通：油門自己控，左右推多少就飛多快；2 真實：直接控制傾斜，有側風
-function newCatch(lv, ship) {
-  if (ship) return newDeck(lv);
+// c 狀況：0 無、1 側風、2 引擎故障、3 兩者都有
+function newCatch(lv, ship, c) {
+  var g = ship ? newDeck(lv) : newTower(lv); g.c = c || 0; g.wk = 0.012; g.sk = 1; g.bias = 0;
+  if (g.c & 1) { g.wind = (Math.random() < 0.5 ? -1 : 1) * (9 + 5 * Math.random()); g.wk = [0.04, ship ? 0.045 : 0.06, 0.05][lv]; }
+  if (g.c & 2) g.fy = g.hc + (g.y - g.hc) * (0.5 + 0.25 * Math.random());
+  return g;
+}
+function engineOut(g) { // 助推器少一具（剩八成推力）；Falcon 只有一具在燒，推力掉到七成，最低推力不變
+  var k = g.kind === 'ship' ? 0.7 : 0.8; g.out = g.t || 0.01; g.F *= k; g.sk = 0.65; if (g.kind === 'ship') g.tmin = Math.min(0.9, g.tmin / k); g.bias = (Math.random() < 0.5 ? -1 : 1) * [0.05, 0.07, 0.09][g.lv];
+}
+function newTower(lv) {
   var s = lv === 2 ? (Math.random() < 0.5 ? -1 : 1) : 0, F = [90000, 75000, 46000][lv], y = [400, 480, 700][lv];
   return { kind: 'catch', hc: HC, F: GF, D: GD, isp: 340, tmin: 0.3, al: [3.6, 3.6, 2.3][lv], bad: false, lv: lv, hard: lv === 2, x: [60, 70, 110 + 50 * Math.random()][lv], y: y, vx: 0, vy: [-26, -48, -74][lv], th: 0, m: F, m0: F, thr: 0.6, tt: 0, t: 0, wind: s * (5 + 5 * Math.random()), w: 0, cls: 0, over: '', lim: lv === 2 ? { x: 3.5, vy: 4, vx: 2, th: 0.09 } : { x: 5.5, vy: 7, vx: 3.5, th: 0.16 } };
 }
@@ -357,18 +366,18 @@ function newDeck(lv) {
   var s = Math.random() < 0.5 ? -1 : 1, F = [9500, 8000, 4600][lv], w = Math.random() < 0.5 ? -1 : 1;
   return { kind: 'ship', hc: 0, F: 845e3, D: 25600, isp: 300, tmin: [0.2, 0.2, 0.4][lv], al: [7, 7, 9][lv], bad: false, amp: [0, 0.6, 1.3][lv], lv: lv, hard: lv === 2, x: s * [60, 85, 70 + 40 * Math.random()][lv], y: [320, 420, 700][lv], vx: 0, vy: [-26, -45, -80][lv], th: 0, m: F, m0: F, thr: 0.5, tt: 0, t: 0, wind: lv === 2 ? w * (5 + 5 * Math.random()) : 0, w: 0, cls: 0, leg: 0, over: '', lim: { x: 33, vy: [8, 7.5, 6][lv], vx: [4, 3.5, 3][lv], th: [0.2, 0.16, 0.11][lv] } };
 }
-function sugV(g) { var dh = g.y - g.hc; dh = Math.max(0, dh); if (g.kind === 'ship' && g.lv === 2) return Math.sqrt(10.5 * dh) + 1.5; return Math.min(Math.sqrt([4, 7, 8][g.lv] * dh) + 1, 0.5 * dh + 1.3); }
+function sugV(g) { var dh = g.y - g.hc; dh = Math.max(0, dh); if (g.kind === 'ship' && g.lv === 2) return Math.sqrt(10.5 * g.sk * dh) + 1.5; return Math.min(Math.sqrt([4, 7, 8][g.lv] * g.sk * dh) + 1, 0.5 * dh + 1.3); }
 function goalV(g) { // 建議下降速度；還沒對準時先停在機械臂上方等
   var dh = g.y - g.hc, v = sugV(g); if (!(g.kind === 'ship' && g.lv === 2) && (Math.abs(g.x) > g.al || Math.abs(g.vx) > g.lim.vx * 0.6)) v = Math.min(v, Math.max(-2, (dh - 26) * 0.35)); return v;
 }
-function thrFor(g, v) { var ff = g.kind === 'ship' && g.lv === 2 && -g.vy > 4 ? 5.25 * Math.min(1, -g.vy / Math.max(4, v)) : 0, q = (G0 + ff + (-v - g.vy) * 1.2) * (g.D + g.m) / g.F / Math.max(0.9, Math.cos(g.th)); if (g.kind === 'ship' && g.lv === 2 && q < 0.3) return 0; return Math.max(g.tmin, Math.min(1, q)); }
+function thrFor(g, v) { var ff = g.kind === 'ship' && g.lv === 2 && -g.vy > 4 ? 5.25 * g.sk * Math.min(1, -g.vy / Math.max(4, v)) : 0, q = (G0 + ff + (-v - g.vy) * 1.2) * (g.D + g.m) / g.F / Math.max(0.9, Math.cos(g.th)); if (g.kind === 'ship' && g.lv === 2 && q < 0.3) return 0; return Math.max(g.tmin, Math.min(1, q)); }
 function autoThr(g) { return thrFor(g, goalV(g)); }
 var VUP = 0.2, VMX = [45, 65]; // 上下推桿：0.2 以上為上升，往下越多降得越快
 function vOfY(lv, y) { return y < VUP ? -5 * (VUP - y) / VUP : VMX[lv] * Math.pow((y - VUP) / (1 - VUP), 1.6); }
 function yOfV(lv, v) { return v < 0 ? VUP + v / 5 * VUP : VUP + (1 - VUP) * Math.pow(Math.min(1, v / VMX[lv]), 1 / 1.6); }
 function vxTilt(g, want) { var a = Math.max(-2.4, Math.min(2.4, (want - g.vx) * 0.75)); return Math.max(-0.24, Math.min(0.24, Math.atan2(a, 10))); }
 function wantN(g) { // 建議的左右推桿位置 -1..1
-  if (g.lv < 2) return Math.max(-1, Math.min(1, Math.max(-12, Math.min(12, -g.x * 0.22)) / 13)); var sh = g.kind === 'ship', lm = sh ? 3.2 : 2.2, ax = sh ? (g.y < 60 && Math.abs(g.x) < 22 ? -g.vx * 0.6 : -g.x * 0.085 - g.vx * 0.55) : -g.x * 0.06 - g.vx * 0.42; ax = Math.max(-lm, Math.min(lm, ax)); var q = Math.max(-0.26, Math.min(0.26, Math.atan2(ax, 10))) / 0.26; return Math.sign(q) * Math.pow(Math.abs(q), 1 / 1.3);
+  if (g.lv < 2) return Math.max(-1, Math.min(1, Math.max(-12, Math.min(12, -g.x * 0.22)) / 13)); var sh = g.kind === 'ship', lm = sh ? 3.2 : 2.2, ax = sh ? (g.y < 60 && Math.abs(g.x) < 22 ? -g.vx * 0.6 : -g.x * 0.085 - g.vx * 0.55) : -g.x * 0.06 - g.vx * 0.42; ax = Math.max(-lm, Math.min(lm, ax)); if (g.c & 1) ax -= g.wk * g.w; var q = Math.max(-0.26, Math.min(0.26, Math.atan2(ax, 10))) / 0.26; return Math.sign(q) * Math.pow(Math.abs(q), 1 / 1.3);
 }
 function steer(g, n) { var u = n * 13; if (g.lv < 2) { if (g.kind === 'catch') u = Math.max(u, -(g.x + 2) * (g.lv ? 0.36 : 0.3)); if (Math.abs(g.x) > 120) u = g.x > 0 ? Math.min(u, 0) : Math.max(u, 0); var dh = g.y - g.hc; if (Math.abs(g.x) < 8 && dh < 35 && (g.kind === 'catch' || !g.lv)) { var k = 0.75 * (1 - Math.max(0, dh) / 45); u = u * (1 - k) - g.x * 0.5 * k; } } /* 進入機械臂範圍時自動微調置中 */ g.tt = g.lv < 2 ? vxTilt(g, u) : Math.sign(n) * Math.pow(Math.abs(n), 1.3) * 0.26; }
 function climb(g, y, held) { // 入門：放手自動、按住也不會超過安全速度；普通：完全照推桿
@@ -378,10 +387,11 @@ function stepCatch(g, dt) {
   if (g.kind === 'ship') { g.bt = (g.bt || 0) + dt; g.dv = g.amp * (0.7 * Math.cos(g.bt * 0.7) + 0.39 * Math.cos(g.bt * 1.3 + 1)); g.hc = g.amp * (Math.sin(g.bt * 0.7) + 0.3 * Math.sin(g.bt * 1.3 + 1)); }
   if (g.kind === 'ship' && g.over) { g.ot += dt; g.thr = 0; if (g.over === 'ok') { g.y = g.hc; g.th += (0 - g.th) * dt * 3; } return; }
   if (g.over) { g.ot += dt; if (g.over === 'under' && !g.hit) { g.on = false; g.vy -= G0 * dt; g.y += g.vy * dt; g.x += g.vx * dt; if (g.y <= 0) { g.y = 0; g.hit = g.ot; } } if (g.over === 'ok') { g.x += (0 - g.x) * dt * 1.5; g.y += (g.hc - g.y) * dt * 2; g.th += (0 - g.th) * dt * 2; g.cls = Math.min(1, g.cls + dt * 2); g.thr = 0; } return; }
-  g.t += dt; g.w = g.hard ? g.wind * (1 + 0.5 * Math.sin(g.t * 0.9) + 0.3 * Math.sin(g.t * 2.3)) : 0;
+  g.t += dt; g.w = g.wind ? g.wind * (1 + 0.5 * Math.sin(g.t * 0.9) + 0.3 * Math.sin(g.t * 2.3)) : 0;
+  if (g.fy && !g.out && g.y < g.fy) engineOut(g); if (g.bias) g.bias *= Math.exp(-dt / 1.8);
   var on = g.m > 0 && g.thr > 0, F = on ? g.F * g.thr : 0, M = g.D + g.m; g.on = on;
-  var dth = g.tt - g.th; g.th += Math.max(-0.3, Math.min(0.3, dth * 3)) * dt;
-  g.vx += (F / M * Math.sin(g.th) - 0.012 * (g.vx - g.w)) * dt; g.vy += (F / M * Math.cos(g.th) - G0 + 0.00035 * g.vy * g.vy * (g.vy < 0 ? 1 : -1)) * dt;
+  var dth = g.tt + g.bias - g.th; g.th += Math.max(-0.3, Math.min(0.3, dth * 3)) * dt;
+  g.vx += (F / M * Math.sin(g.th) - g.wk * (g.vx - g.w)) * dt; g.vy += (F / M * Math.cos(g.th) - G0 + 0.00035 * g.vy * g.vy * (g.vy < 0 ? 1 : -1)) * dt;
   g.x += g.vx * dt; g.y += g.vy * dt; g.m = Math.max(0, g.m - F / g.isp / G0 * dt);
   if (g.kind === 'ship') {
     var hd = g.y - g.hc, ax = Math.abs(g.x), L = g.lim, dv = Math.abs(g.vy - g.dv); g.leg = Math.min(1, Math.max(g.leg, 1 - (hd - 45) / 45));
@@ -432,14 +442,14 @@ var INFO = {
   splash: ['放棄夾取，落海', '折返燃料不夠，飛不回發射塔，助推器改落在外海。請多留一些回收燃料。'],
   reentry: ['飛船重返大氣', '在軌道停留約 22 小時後離軌。飛船抬高機鼻，用隔熱磚那一面承受高溫，花約 30 分鐘減速。'],
   belly: ['腹部朝下滑翔', '速度降到音速以下。飛船水平下墜，四片襟翼像跳傘員的手腳一樣保持平衡。'],
-  flip: ['翻轉點火', '離塔頂不遠時，三具引擎點火，把飛船從水平甩成直立，同時煞住下墜。'],
+  flip: ['翻轉點火', '三具引擎先點火，約 1 秒後把飛船從水平甩成直立，再逐步減少引擎、煞住下墜。從點火到夾住約 18 秒。'],
   catch2: ['筷子夾住飛船', '同一座塔再夾住飛船。兩節都回收，檢查加注後就能再次疊起來發射。'],
   noorbit: ['未能入軌', '第二節燃料用完，速度仍不足。請減少衛星，或少留一點回收燃料。'],
   deploy: ['部署 Starlink', '整疊衛星同時釋放，靠微小的速度差慢慢散開，排成一列。'],
   solar: ['展開太陽能板', '每顆衛星展開兩片太陽能板，開始供電並校正姿態。'],
   net: ['升軌與組網', '離子推進器用數週把衛星從約 265 公里推到 550 公里，沿軌道分散。橘色是這批，淡色是示意的既有星座。']
 };
-var BIG = { landburn: ['夾取點火', '13 具引擎重新點火急煞，再縮減到 5 具、3 具。箭體斜著靠向發射塔，滑進張開的機械臂之間再擺正。'], liftoff: ['起飛', '33 具甲烷引擎全開，推力約 7,500 噸，托起約 5,600 噸的火箭。'], mach1: INFO.mach1, meco: ['多數引擎關機', '助推器關掉大部分引擎，留下的推進劑用來飛回發射塔。'], count: ['倒數', '液氧與液態甲烷加注完成，塔上的機械臂已張開。33 具引擎即將點火。'], deploy: ['部署 Starlink V3', '飛船側面打開一道窄縫，把扁平衛星一片一片推出去。實際約需 40 分鐘，這裡加快播放。'], solar: ['展開太陽能板', '衛星離開飛船後展開太陽能板，開始供電並校正姿態。'], seco: ['進入軌道 SECO', '飛船六具引擎關機，時速約 2 萬 7 千公里，高度約 175 公里。'], net: ['升軌與組網', '衛星用自己的推進器升到運作軌道，沿軌道分散。橘色是這批，淡色是示意的既有星座。'] };
+var BIG = { landburn: ['夾取點火', '用 13 具引擎急煞。第 16 次試飛有一具中央引擎沒點著，靠 12 具照樣滑進機械臂之間。'], liftoff: ['起飛', '33 具甲烷引擎全開，推力約 7,500 噸，托起約 5,600 噸的火箭。'], mach1: INFO.mach1, meco: ['多數引擎關機', '助推器關掉大部分引擎，留下的推進劑用來飛回發射塔。'], count: ['倒數', '液氧與液態甲烷加注完成，塔上的機械臂已張開。33 具引擎即將點火。'], deploy: ['部署 Starlink V3', '飛船側面打開一道窄縫，把扁平衛星一片一片推出去。實際約需 40 分鐘，這裡加快播放。'], solar: ['展開太陽能板', '衛星離開飛船後展開太陽能板，開始供電並校正姿態。'], seco: ['進入軌道 SECO', '飛船六具引擎關機，時速約 2 萬 7 千公里，高度約 175 公里。'], net: ['升軌與組網', '衛星用自己的推進器升到運作軌道，沿軌道分散。橘色是這批，淡色是示意的既有星座。'] };
 var DEF = { falcon: { veh: 'falcon', sats: 23, reserve: 5, bucket: 75 }, starship: { veh: 'starship', sats: 24, reserve: 12, bucket: 90 } }, P = DEF.starship;
 function info(k) { return (M.big && BIG[k]) || INFO[k]; }
 try { var sv = JSON.parse(localStorage.getItem('starlaunch')); if (sv && sv.sats && DEF[sv.veh]) P = sv; } catch (e) {}
@@ -483,7 +493,7 @@ function launch(o) { if (G) endGame(); M = o; P = M.P; try { localStorage.setIte
 function tele(E, r) {
   E.v.textContent = Math.round(r[3] * 3.6).toLocaleString('en-US'); var h = Math.max(0, r[2]) / 1000;
   E.h.textContent = '高度 ' + (h < 10 ? h.toFixed(2) : h.toFixed(0)) + ' km'; E.b.style.transform = 'scaleX(' + r[7].toFixed(3) + ')';
-  var n = r[5] > .02 ? r[6] : 0; if (n !== E.n) { E.n = n; for (var i = 0; i < E.c.length; i++) { var on = M.big ? i < n : n >= 9 || (n === 1 && i === 0) || (n === 3 && (i === 0 || i === 1 || i === 5)); E.c[i].setAttribute('class', on ? 'on' : 'off'); } }
+  var n = r[5] > .02 ? r[6] : 0; if (n !== E.n) { E.n = n; for (var i = 0; i < E.c.length; i++) { var on = M.big ? (n === 12 ? i > 0 && i < 13 : i < n) : n >= 9 || (n === 1 && i === 0) || (n === 3 && (i === 0 || i === 1 || i === 5)); E.c[i].setAttribute('class', on ? 'on' : 'off'); } }
 }
 function curEv() { var c = null; M.ev.forEach(function (e) { if (e.t <= T) c = e; }); return c; }
 var two = function (n) { n = Math.floor(n); return (n < 10 ? '0' : '') + n; }, lastK = '';
@@ -691,9 +701,11 @@ if (R3) (function () {
   var guide = new THREE.Group(); sc.add(guide); var gmat = function (c, o) { return new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, side: 2, toneMapped: false }); };
   var beam = add(guide, cyl(7, 7, 760, 32, true), gmat(0x4fc3ff, .2), 0, 380), ghost = add(guide, cyl(4.8, 4.8, 72, 28, true), gmat(0x4fc3ff, .34), 0, 36), rim = [0, 72].map(function (y) { var o = add(guide, new THREE.TorusGeometry(5.2, .55, 8, 36), gmat(0x9fe2ff, .95)  , 0, y); o.rotation.x = Math.PI / 2; return o; });
   var dots = []; for (i = 0; i < 14; i++) dots.push(add(guide, new THREE.SphereGeometry(1, 10, 8), gmat(0xffffff, .9))); [beam, ghost].concat(rim, dots).forEach(function (o) { o.renderOrder = 6; });
+  var gust = []; for (i = 0; i < 26; i++) gust.push(add(guide, box(1, .7, .7), gmat(0xffffff, .5), 0, 0, 0)); gust.forEach(function (o) { o.renderOrder = 5; });
   function drawGuide(ox, oh) {
     guide.visible = !!G && !G.over; if (!guide.visible) return; var sh = G.kind === 'ship', al = sh ? 8 : G.lim.x, ok = Math.abs(G.x) < al, c = ok ? 0x6dffb0 : 0x4fc3ff, H = sh ? 48 : 72, h = Math.max(10, G.y - G.hc + (sh ? 60 : 90)); guide.position.set(G.wx - ox, G.hc - oh, 0);
     beam.material.color.set(c); ghost.material.color.set(c); beam.scale.set(sh ? 1.15 : 1, h / 760, sh ? 1.15 : 1); beam.position.y = h / 2; ghost.scale.set(sh ? .5 : 1, H / 72, sh ? .5 : 1); ghost.position.y = H / 2 + (sh ? 1.6 : 0); rim[0].scale.setScalar(sh ? 1.6 : 1); rim[0].position.y = sh ? .5 : 0; rim[1].scale.setScalar(sh ? .5 : 1); rim[1].position.y = H;
+    gust.forEach(function (o, i) { o.visible = !!(G.c & 1); if (!o.visible) return; var R = 130, u = ((hash(i) * R + (G.wp || 0) * (.8 + .4 * hash(i + 9))) % R + R) % R, k = u / R; o.position.set(G.x + u - R / 2, G.y - G.hc + (hash(i + 30) * 130 - 40), (hash(i + 60) - .5) * 70); o.scale.set(6 + Math.abs(G.w) * .7, 1, 1); o.material.opacity = .95 * Math.sin(Math.PI * k); });
     var x = G.x, y = G.y, vx = G.vx, vy = G.vy, F = G.on ? G.F * G.thr / (G.D + G.m) : 0, th = G.th, sz = clamp((G.y - G.hc) / 90, .8, 3.4); dots.forEach(function (o, i) { for (var k = 0; k < 5; k++) { vx += F * Math.sin(th) * .1 * (G.lv < 2 ? .35 : 1); vy += (F * Math.cos(th) - G0) * .1 * (G.lv < 1 ? .2 : 1); x += vx * .1; y += vy * .1; } o.position.set(x, y - G.hc, 0); o.scale.setScalar(sz * (1 - i * .045)); o.visible = y > (sh ? 1 : 20); o.material.opacity = .95 - i * .055; });
   }
   // 回收平台
@@ -780,7 +792,7 @@ if (R3) (function () {
     pm.uniforms.k.value = h * pr / (2 * tn); tmp.copy(u.sun.value).transformDirection(cam.matrixWorldInverse); pm.uniforms.sd.value.set(tmp.x, tmp.y);
     R3.render(bg, bc); R3.clearDepth(); R3.render(sc, cam);
   }
-  drawGame = function () { if (!W) return; setSite(); var t = M.landing - 9 + G.t % 3, p = Math.PI / 2 - G.th, a = [t, G.wx + G.x, G.y, Math.hypot(G.vx, G.vy), p, G.on && !G.over ? G.thr : 0, M.big ? 3 : 1, 0, 0, 0, 0]; view(1, 0, 0, W, H, t, a, at(M.C, t)); };
+  drawGame = function () { if (!W) return; setSite(); var t = M.landing - 9 + G.t % 3, p = Math.PI / 2 - G.th, a = [t, G.wx + G.x, G.y, Math.hypot(G.vx, G.vy), p, G.on && !G.over ? G.thr * (G.out && G.t < G.out + 1.2 ? .55 + .45 * Math.sin(G.t * 47) : 1) : 0, M.big ? 3 : 1, 0, 0, 0, 0]; view(1, 0, 0, W, H, t, a, at(M.C, t)); };
   draw3 = function () {
     if (!W) return; var a = st1(T), b = st2(T); setSite(); var B1 = (M.landing || M.crash || M.breakup || 0) + 14, sp = T > M.sep + 14 && T < B1, k = sp ? ss(M.sep + 14, M.sep + 17, T) * (1 - ss(B1 - 3, B1, T)) : 0, g1 = $('tg1'), g2 = $('tg2');
     if (T <= M.sep + 14) { view(1, 0, 0, W, H, T, a, b); g1.style.display = g2.style.display = 'none'; }
@@ -800,19 +812,19 @@ if (R3) (function () {
 })();
 buildTL(); addEventListener('resize', buildTL);
 // ---------- 親手夾取 ----------
-var G = null, gLv = 0, LV = ['入門', '普通', '真實'], gSave = null, keysG = {}, best = {}, SH = { hard: ['落地太重', '觸到甲板時太快，著陸腳撐不住。最後 30 公尺跟著建議速度慢慢放。'], tip: ['箭體倒了', '落地時還在橫移或傾斜。先擺正、停住左右，再放下去。'], edge: ['壓到甲板邊緣', '離中心太遠，撞上兩側設備。先對準光柱再下降。'], sea: ['落海了', '沒對準平台。看著藍色光柱，對準後再降。'], lost: ['飛離航線', '離平台太遠，任務中止。'] }, pg = { x: .5, y: .3, on: false, onY: false }; try { best = JSON.parse(localStorage.getItem('starcatch')) || {}; } catch (e) {}
+var G = null, gLv = 0, LV = ['入門', '普通', '真實'], gC = 0, CN = ['無', '側風', '故障', '都有'], gSave = null, keysG = {}, best = {}, SH = { hard: ['落地太重', '觸到甲板時太快，著陸腳撐不住。最後 30 公尺跟著建議速度慢慢放。'], tip: ['箭體倒了', '落地時還在橫移或傾斜。先擺正、停住左右，再放下去。'], edge: ['壓到甲板邊緣', '離中心太遠，撞上兩側設備。先對準光柱再下降。'], sea: ['落海了', '沒對準平台。看著藍色光柱，對準後再降。'], lost: ['飛離航線', '離平台太遠，任務中止。'] }, pg = { x: .5, y: .3, on: false, onY: false }; try { best = JSON.parse(localStorage.getItem('starcatch')) || {}; } catch (e) {}
 var tOfY = function (y) { var v = 1 - y, m = G ? G.tmin : .3; return v < .12 ? 0 : m + (1 - m) * (v - .12) / .88; }, yOfT = function (t) { var m = G ? G.tmin : .3; return t < m ? .97 : 1 - (.12 + (t - m) / (1 - m) * .88); };
-function gameUI(on) { ['tel', 'tl', 'ctl', 'veh'].forEach(function (i) { $(i).style.display = on ? 'none' : ''; }); $('gm').hidden = $('gp').hidden = !on; $('gr').hidden = true; if (on) { $('try').hidden = true; $('orbB').style.display = 'none'; } $('lvl').textContent = '難度：' + LV[gLv]; if (!on) buildTL(); }
+function gameUI(on) { ['tel', 'tl', 'ctl', 'veh'].forEach(function (i) { $(i).style.display = on ? 'none' : ''; }); $('gm').hidden = $('gp').hidden = !on; $('gr').hidden = true; if (on) { $('try').hidden = true; $('orbB').style.display = 'none'; } $('lvl').textContent = '難度：' + LV[gLv]; $('cond').textContent = '狀況：' + CN[gC]; if (!on) buildTL(); }
 function startGame() {
   if (!G) { gSave = { M: M, P: P, T: T, play: playing, ci: ci }; if (!M.landing) { M = simulate(DEF[M.big ? 'starship' : 'falcon']); P = M.P; } setPlay(false); }
-  G = newCatch(gLv, !M.big);  G.wx = M.big ? 0 : M.shipX; $('m1').firstChild.nodeValue = M.big ? '離機械臂' : '離甲板'; G.thr = autoThr(G); pg.x = .5; pg.y = gLv === 2 ? yOfT(G.thr) : yOfV(gLv, -G.vy); pg.onY = false; $('top').className = 'game'; $('lx').textContent = gLv === 2 ? '傾斜' : '左右'; $('ly').textContent = gLv === 2 ? '油門' : '上下'; $('hvt').textContent = gLv === 2 ? (M.big ? '懸停' : '最小推力') : '停住'; $('yt').textContent = gLv === 2 ? '全推力' : '上升'; $('yb').textContent = gLv === 2 ? '熄火' : '降得快'; pg.on = false; keysG = {}; ci = 0; ua = 0; ue = 0; uz = 1; gameUI(true);
-  $('evt').textContent = M.big ? '親手夾取' : '親手降落'; $('txt').textContent = (M.big ? ['左手控制左右，把助推器移進藍色光柱；放手就停住。下降放手會自動，想快想慢再用右手拉。', '左手左右、右手上下速度，跟著空心圓圈拉就對了。一定要從上方進入機械臂。', '左手傾斜、右手油門，還有側風。一定要從上方進入機械臂，掉到下面就失敗。'] : ['左手控制左右，把火箭移進藍色光柱；放手就停住。下降放手會自動，想快想慢再用右手拉。', '左手左右、右手上下速度，跟著空心圓圈拉。甲板會隨浪起伏，輕輕放下。', '左手傾斜、右手油門。推力最小也比火箭重，懸停不了：先熄火落下，再抓時機點火煞住。'])[gLv]; $('tg1').style.display = $('tg2').style.display = 'none';
+  G = newCatch(gLv, !M.big, gC);  G.wx = M.big ? 0 : M.shipX; $('m1').firstChild.nodeValue = M.big ? '離機械臂' : '離甲板'; G.thr = autoThr(G); pg.x = .5; pg.y = gLv === 2 ? yOfT(G.thr) : yOfV(gLv, -G.vy); pg.onY = false; $('top').className = 'game'; $('lx').textContent = gLv === 2 ? '傾斜' : '左右'; $('ly').textContent = gLv === 2 ? '油門' : '上下'; $('hvt').textContent = gLv === 2 ? (M.big ? '懸停' : '最小推力') : '停住'; $('yt').textContent = gLv === 2 ? '全推力' : '上升'; $('yb').textContent = gLv === 2 ? '熄火' : '降得快'; pg.on = false; keysG = {}; ci = 0; ua = 0; ue = 0; uz = 1; gameUI(true);
+  $('evt').textContent = M.big ? '親手夾取' : '親手降落'; $('txt').textContent = (M.big ? ['左手控制左右，把助推器移進藍色光柱；放手就停住。下降放手會自動，想快想慢再用右手拉。', '左手左右、右手上下速度，跟著空心圓圈拉就對了。一定要從上方進入機械臂。', '左手傾斜、右手油門，還有側風。一定要從上方進入機械臂，掉到下面就失敗。'] : ['左手控制左右，把火箭移進藍色光柱；放手就停住。下降放手會自動，想快想慢再用右手拉。', '左手左右、右手上下速度，跟著空心圓圈拉。甲板會隨浪起伏，輕輕放下。', '左手傾斜、右手油門。推力最小也比火箭重，懸停不了：先熄火落下，再抓時機點火煞住。'])[gLv]; if (gC) $('txt').textContent = ['', '強側風會一直把火箭往旁邊推，陣風時大時小。看「水平偏移」下方箭頭，那是風吹的方向，提早往反方向補。', '途中引擎會突然故障：推力變小、箭體歪一下。平常就別降太快，留點餘裕。', '強側風，再加上途中引擎故障。先求穩，降慢一點。'][gC]; $('txt').style.visibility = ''; $('tg1').style.display = $('tg2').style.display = 'none';
 }
-function endGame() { if (!G) return; G = null; M = gSave.M; P = gSave.P; T = gSave.T; ci = gSave.ci; $('top').className = ''; $('txt').style.visibility = ''; $('cam').textContent = cams[ci]; lastK = ''; gameUI(false); setPlay(false); buildHud(); }
+function endGame() { if (!G) return; G = null; $('evt').style.color = ''; M = gSave.M; P = gSave.P; T = gSave.T; ci = gSave.ci; $('top').className = ''; $('txt').style.visibility = ''; $('cam').textContent = cams[ci]; lastK = ''; gameUI(false); setPlay(false); buildHud(); }
 var gst = function (id, v, u, c, note) { var e = $(id), b = e.querySelector('strong'), n = e.querySelector('span'); b.textContent = v; var s = document.createElement('small'); s.textContent = ' ' + u; b.appendChild(s); e.className = c || ''; if (n) n.textContent = note || ''; };
 var WHY = { under: ['錯過機械臂了', '助推器只能從上方落進機械臂。掉到下面就算失敗，不能再飛回來。沒對準時先停在上方等。'], ground: ['掉過機械臂了', '助推器沒有著陸腳，落到地面就毀了。越接近機械臂要越慢，跟著建議速度走。'], tower: ['撞上發射塔', '往左飛過頭了。看著藍色光柱，快到時提早放手或往右推。'], lost: ['飛離航線', '離發射塔太遠，任務中止。'] };
 function gameOver() {
-  var o = G.over, f = G.f, sh = G.kind === 'ship', k = (sh ? 'ship' : 'lv') + G.lv, Y = sh ? SH : WHY;
+  var o = G.over, f = G.f, sh = G.kind === 'ship', k = (sh ? 'ship' : 'lv') + G.lv + (G.c ? 'c' + G.c : ''), Y = sh ? SH : WHY;
   if (o === 'ok') { var rec = G.score > (best[k] || 0); if (rec) { best[k] = G.score; try { localStorage.setItem('starcatch', JSON.stringify(best)); } catch (e) {} } $('gt').textContent = (sh ? '穩穩降落！' : '夾住了！') + G.score + ' 分'; $('gd').textContent = '下降 ' + Math.abs(f.vy).toFixed(1) + ' m/s，偏移 ' + Math.abs(f.x).toFixed(1) + ' m，剩餘燃料 ' + Math.round(f.m / G.m0 * 100) + '%。' + (rec ? '新紀錄。' : '最佳 ' + best[k] + ' 分。'); }
   else { $('gt').textContent = Y[o][0]; $('gd').textContent = (G.m <= 0 && o !== 'edge' ? '燃料用完了。早點把速度降下來，不要懸停太久。' : Y[o][1]); }
   $('gr').hidden = false;
@@ -822,10 +834,10 @@ function gameFrame(dt) {
     var kx = (keysG.ArrowRight ? 1 : 0) - (keysG.ArrowLeft ? 1 : 0), ky = (keysG.ArrowUp ? 1 : 0) - (keysG.ArrowDown ? 1 : 0), hy = pg.onY || ky; if (ky) pg.y = clamp(pg.y - ky * dt * .6, 0, 1); if (!pg.on) { if (kx) pg.x = clamp(pg.x + kx * dt * 1.6, 0, 1); else pg.x += (.5 - pg.x) * Math.min(1, dt * 9); }
     var n = clamp((pg.x - .5) * 2, -1, 1); if (Math.abs(n) < .06) n = 0; steer(G, n); if (G.lv === 2) G.thr = tOfY(pg.y); else climb(G, pg.y, hy); if (!G.lv && !hy) pg.y += (yOfV(0, goalV(G)) - pg.y) * Math.min(1, dt * 8);
   }
-  var was = G.over; for (var i = 0, q = Math.max(1, Math.ceil(dt / .01)); i < q; i++) stepCatch(G, dt / q); if (G.over && !G.told && G.ot > .9) { G.told = true; gameOver(); }
-  var dh = G.y - G.hc, sug = Math.max(0, goalV(G)), d = -G.vy; $('clock').textContent = G.t.toFixed(1) + ' 秒'; $('txt').style.visibility = G.t > 7 ? 'hidden' : '';
+  G.wp = (G.wp || 0) + G.w * dt * 3.5; var was = G.over; for (var i = 0, q = Math.max(1, Math.ceil(dt / .01)); i < q; i++) stepCatch(G, dt / q); if (G.over && !G.told && G.ot > .9) { G.told = true; gameOver(); }
+  var dh = G.y - G.hc, sug = Math.max(0, goalV(G)), d = -G.vy; $('clock').textContent = G.t.toFixed(1) + ' 秒'; if (G.out && !G.said) { G.said = true; $('evt').textContent = '引擎故障！'; $('txt').textContent = G.kind === 'ship' ? '推力只剩七成。提早煞車，建議速度已經調低。' : '一具引擎熄火，推力只剩八成。提早煞車，建議速度已經調低。'; } $('evt').style.color = G.out && G.t < G.out + 5 && !G.over ? 'var(--s1)' : ''; $('txt').style.visibility = G.t > 7 && !(G.out && G.t < G.out + 5) ? 'hidden' : '';
   var pct = function (v, a, b) { return a + clamp(v, 0, 1) * (b - a) + '%'; }, hid = G.lv === 2 || G.over ? 'none' : ''; $('tipX').style.display = hid; $('tipY').style.display = G.lv === 1 ? hid : 'none'; $('tipX').style.left = pct(.5 + wantN(G) / 2, 16, 84); $('tipY').style.top = pct(G.lv === 2 ? 0 : yOfV(G.lv, goalV(G)), 17, 83); $('kx').style.left = pct(pg.x, 16, 84); $('ky').style.top = pct(pg.y, 17, 83);
-  gst('m1', String(Math.round(dh) || 0), 'm', dh < -.5 && !G.over ? 'bad' : ''); $('m2').firstChild.nodeValue = d < -.05 ? '上升' : '下降'; gst('m2', Math.abs(d).toFixed(Math.abs(d) < 10 ? 1 : 0), 'm/s', d < -1 ? 'bad' : dh < 0 ? '' : d > sug * 1.18 + 1 ? 'bad' : 'good', d < -1 ? '油門太大' : dh > 0 && !G.over ? sug < 1 ? '先停住對準' : '建議 ' + sug.toFixed(0) + (d > sug * 1.18 + 1 ? '，太快' : d < sug * .5 - 1 ? '，偏慢' : '') : ''); gst('m3', Math.abs(G.x).toFixed(Math.abs(G.x) < 10 ? 1 : 0), 'm', Math.abs(G.x) < (G.kind === 'ship' ? 8 : G.lim.x) ? 'good' : '', (Math.abs(G.x) < (G.kind === 'ship' ? 8 : G.lim.x) ? '對準了' : G.x > 0 ? '往左移' : '往右移') + (G.hard ? '，風往' + (G.w > 0 ? '右 ' : '左 ') + Math.abs(G.w).toFixed(0) : ''));
+  gst('m1', String(Math.round(dh) || 0), 'm', dh < -.5 && !G.over ? 'bad' : ''); $('m2').firstChild.nodeValue = d < -.05 ? '上升' : '下降'; gst('m2', Math.abs(d).toFixed(Math.abs(d) < 10 ? 1 : 0), 'm/s', d < -1 ? 'bad' : dh < 0 ? '' : d > sug * 1.18 + 1 ? 'bad' : 'good', d < -1 ? '油門太大' : dh > 0 && !G.over ? sug < 1 ? '先停住對準' : '建議 ' + sug.toFixed(0) + (d > sug * 1.18 + 1 ? '，太快' : d < sug * .5 - 1 ? '，偏慢' : '') : ''); gst('m3', Math.abs(G.x).toFixed(Math.abs(G.x) < 10 ? 1 : 0), 'm', Math.abs(G.x) < (G.kind === 'ship' ? 8 : G.lim.x) ? 'good' : '', (Math.abs(G.x) < (G.kind === 'ship' ? 8 : G.lim.x) ? '對準了' : G.x > 0 ? '往左移' : '往右移') + (G.wind ? ' 風' + (G.w > 0 ? '→' : '←') + Math.abs(G.w).toFixed(0) : ''));
   var hl = pct(G.lv === 2 ? yOfT(Math.max(G.tmin, (G.D + G.m) * G0 / G.F)) : VUP, 17, 83); $('hv').style.top = hl; $('hvt').style.top = 'calc(' + hl + (G.lv === 2 ? ' - 22px)' : ' + 2px)'); $('m1').querySelector('span').textContent = '燃料 ' + Math.round(G.m / G.m0 * 100) + '%';
   drawGame(); var sa = PAD.slice(); sa[2] = G.y; sa[5] = G.on && !G.over ? G.thr : 0; sa[6] = M.big ? 5 : 2; playing = son; sound(sa, PAD); playing = false;
 }
@@ -834,7 +846,7 @@ function gameFrame(dt) {
     p.addEventListener('pointerdown', function (e) { e.preventDefault(); pid = e.pointerId; pg[on] = true; try { p.setPointerCapture(pid); } catch (x) {} mv(e); }); p.addEventListener('pointermove', function (e) { if (pg[on] && e.pointerId === pid) mv(e); }); ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function (n) { p.addEventListener(n, function (e) { if (e.pointerId === pid) pg[on] = false; }); }); };
   bind('padX', 'on', function (x) { pg.x = x; }); bind('padY', 'onY', function (x, y) { pg.y = y; });
   addEventListener('keydown', function (e) { if (G && /^Arrow/.test(e.key)) { keysG[e.key] = 1; e.preventDefault(); } if (G && e.key === 'Escape') endGame(); }); addEventListener('keyup', function (e) { delete keysG[e.key]; }); addEventListener('blur', function () { keysG = {}; });
-  $('try').addEventListener('click', function () { startGame(); $('padX').focus({ preventScroll: true }); }); $('redo').addEventListener('click', startGame); $('again').addEventListener('click', startGame); $('quit').addEventListener('click', endGame); $('back').addEventListener('click', endGame); $('lvl').addEventListener('click', function () { gLv = (gLv + 1) % 3; startGame(); });
+  $('try').addEventListener('click', function () { startGame(); $('padX').focus({ preventScroll: true }); }); $('redo').addEventListener('click', startGame); $('again').addEventListener('click', startGame); $('quit').addEventListener('click', endGame); $('back').addEventListener('click', endGame); $('lvl').addEventListener('click', function () { gLv = (gLv + 1) % 3; startGame(); }); $('cond').addEventListener('click', function () { gC = (gC + 1) % 4; startGame(); });
 })();
 // ---------- 字級 ----------
 var FS = 1, FI = 0; (function () {
