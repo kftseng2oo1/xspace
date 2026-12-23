@@ -79,7 +79,7 @@ button svg{width:22px;height:22px;fill:currentColor}
 <button id="next" aria-label="下一個事件"><svg viewBox="0 0 24 24"><path d="M16 5h3v14h-3zM4 5v14l11-7z"/></svg></button>
 <button id="rate" class="num" aria-label="播放速度">自動</button>
 <button id="cam" aria-label="切換視角">追蹤</button>
-<button id="snd" aria-label="引擎聲開關"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path id="wv" d="M16 8l5 8M21 8l-5 8" stroke="currentColor" stroke-width="2" fill="none"/></svg></button>
+<button id="snd" aria-label="聲音開關" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path id="wv" d="M16 8l5 8M21 8l-5 8" stroke="currentColor" stroke-width="2" fill="none"/></svg></button>
 <button id="set">設定</button></div></section>
 <style>
 #sheet{position:fixed;inset:0;background:rgba(20,10,17,.6);display:flex;align-items:flex-end;justify-content:center;z-index:5}#sheet[hidden]{display:none}
@@ -441,7 +441,7 @@ var INFO = {
   crash1: ['夾取失敗', '減速不足，助推器未能停在機械臂之間。請調整回收燃料。'],
   splash: ['放棄夾取，落海', '折返燃料不夠，飛不回發射塔，助推器改落在外海。請多留一些回收燃料。'],
   reentry: ['飛船重返大氣', '在軌道停留約 22 小時後離軌。飛船抬高機鼻，用隔熱磚那一面承受高溫，花約 30 分鐘減速。'],
-  belly: ['腹部朝下滑翔', '速度降到音速以下。飛船水平下墜，四片襟翼像跳傘員的手腳一樣保持平衡。'],
+  belly: ['腹部朝下滑翔', '速度降到音速以下。飛船水平下墜，四片襟翼像跳傘員的手腳一樣保持平衡。約一分鐘後，地面會聽到兩聲音爆。'],
   flip: ['翻轉點火', '三具引擎先點火，約 1 秒後把飛船從水平甩成直立，再逐步減少引擎、煞住下墜。從點火到夾住約 18 秒。'],
   catch2: ['筷子夾住飛船', '同一座塔再夾住飛船。兩節都回收，檢查加注後就能再次疊起來發射。'],
   noorbit: ['未能入軌', '第二節燃料用完，速度仍不足。請減少衛星，或少留一點回收燃料。'],
@@ -548,13 +548,55 @@ $('close').addEventListener('click', closeS); $('sheet').addEventListener('click
 $('fm').addEventListener('input', function () { labels(); clearTimeout(tm); tm = setTimeout(forecast, 180); });
 $('fm').addEventListener('submit', function (e) { e.preventDefault(); clearTimeout(tm); forecast(); launch(pend); });
 if (hot && hot.snapshot) hot.snapshot(function () { return { P: P, T: T }; });
-// 聲音
-var ac = null, ag, af, son = false;
-$('snd').addEventListener('click', function () {
-  son = !son; $('wv').setAttribute('d', son ? 'M16 9q2 3 0 6M18.5 6q4.500 6 0 12' : 'M16 8l5 8M21 8l-5 8');
-  try { if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); var n = ac.sampleRate * 2, b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0), y = 0; for (var i = 0; i < n; i++) { y = y * .96 + (Math.random() * 2 - 1) * .12; d[i] = y; } var s = ac.createBufferSource(); s.buffer = b; s.loop = true; af = ac.createBiquadFilter(); af.type = 'lowpass'; ag = ac.createGain(); ag.gain.value = 0; s.connect(af); af.connect(ag); ag.connect(ac.destination); s.start(); } ac.resume(); } catch (e) {}
-});
-function sound(a, b) { if (!ac) return; var l = Math.max(a[5] * Math.sqrt(a[6] / M.V.S1.n) * (.25 + .75 * Math.exp(-a[2] / 15000)), b[5] * .16); ag.gain.setTargetAtTime(son && playing ? l * .9 : 0, ac.currentTime, .1); af.frequency.setTargetAtTime(180 + 700 * l, ac.currentTime, .1); }
+// ---------- 聲音：全部即時合成 ----------
+function mkAudio(c) {
+  var R = c.sampleRate, out = c.createDynamicsCompressor(), mst = c.createGain(), t0 = function () { return c.currentTime; };
+  out.threshold.value = -18; out.ratio.value = 10; out.attack.value = .004; out.release.value = .25; mst.gain.value = .72; var lim = c.createWaveShaper(), cv = new Float32Array(1025); for (var ci = 0; ci < 1025; ci++) { var cx = (ci - 512) / 512; cv[ci] = Math.tanh(cx * 1.3) * .95; } lim.curve = cv; out.connect(mst); mst.connect(lim); lim.connect(c.destination);
+  var buf = function (sec, f) { // 結尾與開頭交疊，循環時不會有喀聲
+    var n = Math.floor(R * sec), x = Math.floor(R * .25), a = new Float32Array(n + x), b = c.createBuffer(1, n, R), d = b.getChannelData(0), i, k, m = 0; f(a, n + x); for (i = 0; i < n; i++) { d[i] = a[i]; if (i < x) { k = i / x; d[i] = a[i] * Math.sqrt(k) + a[n + i] * Math.sqrt(1 - k); } m = Math.max(m, Math.abs(d[i])); } for (i = 0; i < n; i++) d[i] /= m || 1; return b; };
+  var brown = buf(5, function (a, n) { var y = 0; for (var i = 0; i < n; i++) { y = y * .985 + (Math.random() * 2 - 1) * .1; a[i] = y; } });
+  var white = buf(3, function (a, n) { for (var i = 0; i < n; i++) a[i] = Math.random() * 2 - 1; });
+  var crk = buf(4, function (a, n) { for (var i = 0; i < n; i++) if (Math.random() < 150 / R) { var g = Math.pow(Math.random(), 2.5), l = R * (.002 + .005 * Math.random()); for (var j = 0; j < l * 4 && i + j < n; j++) a[i + j] += g * (j < 6 ? j / 6 : 1) * Math.exp(-j / l) * (1 - 1.4 * j / l * .5); } });
+  var flt = function (ty, f, q) { var o = c.createBiquadFilter(); o.type = ty; o.frequency.value = f; if (q) o.Q.value = q; return o; }, ch = function (b, fs) { var s = c.createBufferSource(), g = c.createGain(), p = s; s.buffer = b; s.loop = true; g.gain.value = 0; fs.concat([g, out]).forEach(function (o) { p.connect(o); p = o; }); s.start(); return g; };
+  var f1 = flt('lowpass', 300), f3 = flt('bandpass', 600, .8), roar = ch(brown, [f1]), mid = ch(brown, [flt('bandpass', 480, .6)]), crack = ch(crk, [flt('highpass', 220), flt('lowpass', 3800)]), wind = ch(white, [f3]);
+  var ns = function (b, ty, f, g, dur, at) { var s = c.createBufferSource(), q = flt(ty, f, 1), v = c.createGain(); s.buffer = b; v.gain.setValueAtTime(0, at); v.gain.linearRampToValueAtTime(g, at + .008); v.gain.exponentialRampToValueAtTime(.0008, at + dur); s.connect(q); q.connect(v); v.connect(out); s.start(at, Math.random() * 2); s.stop(at + dur + .05); };
+  var tone = function (ty, a, b, g, dur, at) { var o = c.createOscillator(), v = c.createGain(); o.type = ty; o.frequency.setValueAtTime(a, at); o.frequency.exponentialRampToValueAtTime(b, at + dur); v.gain.setValueAtTime(0, at); v.gain.linearRampToValueAtTime(g, at + .006); v.gain.exponentialRampToValueAtTime(.0008, at + dur); o.connect(v); v.connect(out); o.start(at); o.stop(at + dur + .05); };
+  return {
+    set: function (o, tc) { var t = t0(), s = function (p, v) { p.setTargetAtTime(v, t, tc || .12); }; s(roar.gain, o.eng * .8); s(mid.gain, o.eng * 1.9); s(f1.frequency, 140 + 560 * o.eng); s(crack.gain, o.crack * 1.2); s(wind.gain, o.wind * .8); s(f3.frequency, o.wf); },
+    boom: function (n) { for (var i = 0; i < n; i++) { var t = t0() + .02 + i * .2; tone('triangle', 170, 42, .95, .32, t); ns(brown, 'lowpass', 1200, 2.4, .3, t); ns(white, 'lowpass', 2000, 1.3, .1, t); } ns(brown, 'lowpass', 520, 1.6, 2.6, t0() + .1); },
+    clunk: function () { var t = t0() + .01; tone('triangle', 230, 95, 1.1, .3, t); [523, 811, 1267].forEach(function (f, i) { tone('sine', f, f * .985,   .4 / (i + 1), .9 - .2 * i, t); }); ns(white, 'bandpass', 1400, 1.2, .1, t); tone('triangle', 160, 80, .35, .2, t + .16); },
+    beep: function (hi) { tone('sine', hi ? 1320 : 880, hi ? 1320 : 880, .7, hi ? .5 : .16, t0() + .01); },
+    blast: function () { var t = t0() + .01; tone('triangle', 130, 34, 1, .7, t); ns(brown, 'lowpass', 1400, 2.4, 1.1, t); ns(brown, 'lowpass', 360, .9, 3.4, t); ns(crk, 'highpass', 300, .7, 1.8, t); },
+    pop: function () { var t = t0() + .01; tone('triangle', 260, 80, 1.1, .2, t); ns(white, 'lowpass', 2400, 1.6, .18, t); }
+  };
+}
+
+var ac = null, au = null, son = false, sLast = null, cueM = null, cues = [], sWant = false; try { sWant = localStorage.getItem('starsnd') === '1'; } catch (e) {}
+var hush = function () { if (au) au.set({ eng: 0, crack: 0, wind: 0, wf: 600 }, .06); if (window.speechSynthesis) try { speechSynthesis.cancel(); } catch (e) {} };
+function setSnd(v) {
+  son = v; sWant = false; try { localStorage.setItem('starsnd', v ? '1' : '0'); } catch (e) {} $('wv').setAttribute('d', v ? 'M16 9q2 3 0 6M18.5 6q4.500 6 0 12' : 'M16 8l5 8M21 8l-5 8'); $('snd').setAttribute('aria-pressed', v); if (!v) return hush();
+  try { if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); au = mkAudio(ac); } ac.resume(); } catch (e) {}
+}
+$('snd').addEventListener('click', function (e) { setSnd(!son); e.stopPropagation(); });
+addEventListener('click', function () { if (sWant) setSnd(true); else if (son && ac && ac.state !== 'running') ac.resume(); }); // 上次有開聲音：第一次點畫面就恢復
+document.addEventListener('visibilitychange', function () { if (!ac) return; if (document.hidden) { hush(); ac.suspend(); } else if (son) ac.resume(); });
+function say(x) { if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) return; try { speechSynthesis.cancel(); var w = new SpeechSynthesisUtterance(x); w.lang = 'zh-TW'; w.rate = 1.25; w.volume = .9; speechSynthesis.speak(w); } catch (e) {} }
+function cueList() { // 到時間就響一次的聲音
+  var L = [], E = {}, m1 = function (a) { for (var i = 1; i < a.length; i++) if (a[i - 1][9] > 1 && a[i][9] <= 1 && a[i][2] < 40000 && a[i][0] > M.sep) return a[i]; }, on = function (t, f) { if (t) L.push([t, f]); }; M.ev.forEach(function (e) { E[e.k] = e.t; });
+  for (var i = 10; i > 0; i--) (function (n) { on(-n, function () { au.beep(); if (curRate < 1.4 && n < 10) say('' + n); }); })(i); on(.01, function () { au.beep(1); if (curRate < 1.4) say('升空'); });
+  on(M.sep, function () { au.pop(); }); var b = M.B.length && !M.breakup && m1(M.B), d = M.D && m1(M.D); // 音爆以聲速傳到地面
+  if (b) on(b[0] + b[2] / 335, function () { au.boom(M.big ? 2 : 3); }); if (d) on(d[0] + d[2] / 320, function () { au.boom(2); });
+  on(E.catch1, function () { au.clunk(); }); on(E.landing, function () { au.clunk(); }); on(E.catch2, function () { au.clunk(); }); on(M.crash || M.breakup, function () { au.blast(); }); return L;
+}
+function heat(r) { return ss(.6, 4, rho(r[2]) * Math.pow(r[3] / 1000, 3) * 260); }
+function loud(r, n) { return r[5] * Math.sqrt(r[6] / n) * (.12 + .88 * Math.exp(-r[2] / 15000)); }
+function sound(a, b) {
+  if (!au || !son) return; var back = T >= M.ret && !G, l = Math.min(1, Math.max(loud(a, M.V.S1.n) * (G ? 1.5 : 1), b[5] * (back ? .5 : .14))), q = back ? b : a, w = clamp(q[8] / 32000, 0, 1), h = back ? heat(b) : 0;
+  if (G) w = clamp(Math.hypot(G.vx - G.w, G.vy) / 110, 0, .45) + (G.c & 1 ? Math.abs(G.w) / 45 : 0);
+  if (inNet(T) && !G) w = l = 0; if (!playing && !G) return hush();
+  au.set({ eng: Math.min(1, l + h * .3), crack: l * Math.exp(-q[2] / 6000), wind: Math.min(1, .7 * Math.sqrt(w) * (.8 + .2 * Math.sin(T * 1.7)) + h * .45), wf: h > .05 ? 260 + 120 * Math.sin(T * 2.3) : 420 + 900 * w });
+  if (G) return; if (cueM !== M) { cueM = M; cues = cueList(); sLast = T; } if (sLast !== null && T > sLast && T - sLast < 3) cues.forEach(function (c) { if (c[0] > sLast && c[0] <= T) c[1](); }); sLast = T;
+}
 
 // ---------- 3D ----------
 var cv = $('gl'), R3 = null, ua = 0, ue = 0, uz = 1;
@@ -570,8 +612,8 @@ if (R3) (function () {
   // 背景：地球、海洋、大氣、星空都在一個著色器內逐像素計算
   var img = new Image(), tex = new THREE.Texture(img); tex.generateMipmaps = false; tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.wrapS = THREE.RepeatWrapping; img.onload = function () { tex.needsUpdate = true; }; img.src = LAND;
   var u = { h: { value: 0 }, r: { value: new V() }, up: { value: new V() }, f: { value: new V() }, tn: { value: new THREE.Vector2() }, sun: { value: new V() }, G: { value: new THREE.Matrix3() }, px: { value: 0 }, pz: { value: 0 }, tm: { value: 0 }, sy: { value: 0 }, map: { value: tex } };
-  var bg = new THREE.Scene(), bc = new THREE.Camera(), bm = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: u, depthTest: false, depthWrite: false, vertexShader: 'varying vec2 q;void main(){q=position.xy;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: [
-    'precision highp float;varying vec2 q;uniform float h,px,pz,tm,sy;uniform vec3 r,up,f,sun;uniform vec2 tn;uniform mat3 G;uniform sampler2D map;',
+  u.dim = { value: 1 }; var bg = new THREE.Scene(), bc = new THREE.Camera(), bm = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: u, depthTest: false, depthWrite: false, vertexShader: 'varying vec2 q;void main(){q=position.xy;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: [
+    'precision highp float;varying vec2 q;uniform float h,px,pz,tm,sy,dim;uniform vec3 r,up,f,sun;uniform vec2 tn;uniform mat3 G;uniform sampler2D map;',
     'const float R=6371.;const vec3 B=vec3(.046,.108,.265);',
     'float hs(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}',
     'float ns(vec3 p){vec3 i=floor(p),e=fract(p);e=e*e*(3.-2.*e);return mix(mix(mix(hs(i),hs(i+vec3(1,0,0)),e.x),mix(hs(i+vec3(0,1,0)),hs(i+vec3(1,1,0)),e.x),e.y),mix(mix(hs(i+vec3(0,0,1)),hs(i+vec3(1,0,1)),e.x),mix(hs(i+vec3(0,1,1)),hs(i+vec3(1,1,1)),e.x),e.y),e.z);}',
@@ -598,7 +640,7 @@ if (R3) (function () {
     'col+=st*mix(1.,1.,h)*vec3(smoothstep(.99994,.99998,dot(d,sun))*30.+pow(gl,1800.)*2.5+pow(gl,220.)*.35);',
     'if(h<9.&&mu>.02){float k=(9.-h)/mu;vec3 cp2=vec3((d.x*k-px)*.045,(d.z*k)*.13,3.);float ci=smoothstep(.42,.85,fb(cp2)+.12*fb(cp2*4.))*smoothstep(.02,.16,mu)*smoothstep(9.,6.,h);col+=mix(vec3(1.,.72,.60)*.55,vec3(.5,.52,.55),smoothstep(.3,.65,sun.y))*ci;}}',
     'float hi=smoothstep(.3,.65,sun.y);vec3 sct=1.-exp(-tau*B*1.25);float lo=exp(-h/14.);vec3 sk=mix(vec3(1.),mix(mix(vec3(1.04,.74,.62),vec3(.74,.86,1.),hi),mix(vec3(.55,.72,1.),vec3(.34,.56,1.),hi),smoothstep(0.,.42,mu)),lo);vec3 ins=sct*sk*day*mix(hit?mix(.62,.85,hi):.95,1.02,lo)+st*sct.r*pow(gl,6.)*.75*day;',
-    'if(hit)col*=mix(1.,.5,hi);col=col*exp(-tau*B*.95)+ins;col=1.-exp(-col*1.55);gl_FragColor=vec4(pow(col,vec3(1./2.05)),1.);}'
+    'if(hit)col*=mix(1.,.5,hi);col=col*exp(-tau*B*.95)+ins;col=1.-exp(-col*1.55*dim);gl_FragColor=vec4(pow(col,vec3(1./2.05)),1.);}'
   ].join('\n') })); bm.frustumCulled = false; bg.add(bm);
 
   // 近景：以公尺為單位，被追蹤的箭節永遠在原點附近
@@ -658,8 +700,10 @@ if (R3) (function () {
   var q1 = [plume('#fff2ee', '#ff9fb4'), plume('#ff9a78', '#8a5cc0')], q2 = [plume('#f4ecff', '#b9a4ff'), plume('#a9b6ff', '#5a55b0')]; q1.forEach(function (o) { o.position.y = -1; k1.add(o); }); q2.forEach(function (o) { o.position.y = -1.4; k2.add(o); });
   var bus3 = new THREE.InstancedMesh(box(3.2, .28, 6.6), mat(0xd9dde2, .3, .5), 60), arr3 = new THREE.InstancedMesh(box(3, .06, 1), mat(0x23345f, .28, .5, { emissive: 0x0a1230 }), 120); bus3.frustumCulled = arr3.frustumCulled = false; k2.add(bus3, arr3);
   // 再入電漿
-  var glow = new THREE.Mesh(new THREE.LatheGeometry(prof.map(function (p) { return new THREE.Vector2(p.x * 1.16 + .25, p.y * 1.03 - .8); }), 32, -.5, Math.PI + 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: 2, blending: THREE.AdditiveBlending, uniforms: { k: { value: 0 }, tm: { value: 0 } }, vertexShader: 'varying vec3 n,p,o;void main(){o=position;n=normalMatrix*normal;vec4 m=modelViewMatrix*vec4(position,1.);p=m.xyz;gl_Position=projectionMatrix*m;}', fragmentShader: 'uniform float k,tm;varying vec3 n,p,o;void main(){float e=1.-abs(dot(normalize(n),normalize(p)));float w=smoothstep(-2.,4.5,o.x);float f=.85+.15*sin(o.y*2.+tm*31.)*sin(o.z*3.-tm*23.);gl_FragColor=vec4(mix(vec3(1.,.34,.42),vec3(1.,.72,.5),e)*(.45+1.9*e*e)*w*k*f,1.);}' })); sc.add(glow);
-  var wake = plume('#ff9a86', '#c04a9c'); sc.add(wake); wake.material.uniforms.gy.value = -1e9;
+  var glow = new THREE.Mesh(new THREE.LatheGeometry(prof.map(function (p) { return new THREE.Vector2(p.x * 1.16 + .25, p.y * 1.03 - .8); }), 32, -.5, Math.PI + 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: 2, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { k: { value: 0 }, tm: { value: 0 } }, vertexShader: 'varying vec3 n,p,o;void main(){o=position;n=normalMatrix*normal;vec4 m=modelViewMatrix*vec4(position,1.);p=m.xyz;gl_Position=projectionMatrix*m;}', fragmentShader: 'uniform float k,tm;varying vec3 n,p,o;void main(){float e=1.-abs(dot(normalize(n),normalize(p)));float w=smoothstep(-2.,4.5,o.x);float f=.82+.18*sin(o.y*1.3+tm*17.)*sin(o.z*2.-tm*13.);float a=clamp((.2+.95*e*e)*w*k*f,0.,1.);gl_FragColor=vec4(mix(vec3(1.,.36,.3),vec3(1.,.8,.62),e*e)*a,a*.8);}' })); sc.add(glow);
+  var wake = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: 2, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { k: { value: 0 }, tm: { value: 0 }, w0: { value: 27 }, d: { value: new V(-1, 0, 0) } },
+    vertexShader: 'uniform vec3 d;varying vec2 m;void main(){m=vec2(uv.x*250.-22.,(uv.y-.5)*150.);vec3 c=(modelViewMatrix*vec4(0.,0.,0.,1.)).xyz,a=(viewMatrix*vec4(d,0.)).xyz,s=normalize(cross(a,c));c+=normalize(c)*7.;gl_Position=projectionMatrix*vec4(c+a*m.x+s*m.y,1.);}',
+    fragmentShader: 'uniform float k,tm,w0;varying vec2 m;float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}void main(){float x=m.x+18.,q=mod(tm,200.);if(x<0.)discard;float s=n(vec2(x*.05-q*7.,m.y*.22))*.6+n(vec2(x*.11-q*13.,m.y*.55+9.))*.4;float W=w0*(1.3*sqrt(min(1.,x/34.))-.45*smoothstep(60.,230.,x))*(.9+.22*s),y=abs(m.y)/W;float a=(1.-smoothstep(.45,1.,y))*exp(-max(0.,x-20.)/62.)*(1.-smoothstep(170.,232.,x))*(.55+.75*s);a*=smoothstep(0.,5.,x);a=clamp(a*k*1.15,0.,1.);vec3 c=mix(vec3(1.,.62,.36),vec3(.93,.3,.52),smoothstep(.1,.85,y));c=mix(c,vec3(.62,.3,.86),smoothstep(50.,190.,x)*.75);c=mix(c,vec3(1.,.9,.8),(1.-smoothstep(0.,26.,x))*.55);gl_FragColor=vec4(c*a,a*.86);}' })); wake.frustumCulled = false; wake.renderOrder = 4; sc.add(wake);
   function poseBig(ox, oh, a, b, t) {
     var sp = t > M.sep, back = t >= M.ret, dd = Math.hypot(a[1] - b[1], a[2] - b[2]), foc1 = Math.abs(a[1] - ox) < 1 && Math.abs(a[2] - oh) < 1;
     k1.position.set(a[1] - ox, a[2] - oh, 0); k1.rotation.z = a[4] - Math.PI / 2; k2.position.set(b[1] - ox, b[2] - oh, 0); k2.rotation.z = b[4] - Math.PI / 2;
@@ -673,8 +717,8 @@ if (R3) (function () {
     for (var i = 0; i < n; i++) { var d = dt - i * 4; if (d < 0) break; var o = -1 + d * .95, w = .3 + 9 * ss(16, 30, d), rx = (hash(i + 3) - .5) * Math.min(.5, d * .012), rz = (hash(i + 6) - .5) * Math.min(.5, d * .012); dm.rotation.set(rx, 0, rz); dm.position.set(-o - 1.6, 33.5 + (hash(i + 20) - .5) * d * .12, (hash(i + 30) - .5) * d * .1); dm.scale.set(1, 1, 1); dm.updateMatrix(); var mm = dm.matrix.clone(); bus3.setMatrixAt(c++, mm); if (d > 16) for (var j = 0; j < 2; j++) { dm.rotation.set(0, 0, 0); dm.position.set(0, 0, (j ? -1 : 1) * (3.3 + w / 2)); dm.scale.set(1, 1, w); dm.updateMatrix(); arr3.setMatrixAt(ca++, mm.clone().multiply(dm.matrix)); } }
     bus3.count = c; arr3.count = ca; bus3.visible = c > 0; arr3.visible = ca > 0; bus3.instanceMatrix.needsUpdate = arr3.instanceMatrix.needsUpdate = true;
     // 電漿
-    var ht = back ? ss(.6, 4, rho(b[2]) * Math.pow(b[3] / 1000, 3) * 260) : 0; glow.visible = wake.visible = ht > .01 && !foc1; glow.position.copy(k2.position); glow.rotation.copy(k2.rotation); glow.material.uniforms.k.value = ht; glow.material.uniforms.tm.value = t;
-    if (wake.visible) { var p0 = at(M.D, t - 1), p9 = at(M.D, t + 1), va = Math.atan2(p9[2] - p0[2], p9[1] - p0[1]), u = wake.material.uniforms; wake.position.set(k2.position.x + Math.cos(b[4]) * 24, k2.position.y + Math.sin(b[4]) * 24, 0); wake.rotation.z = va - Math.PI / 2; u.r0.value = 13; u.r1.value = 20; u.L.value = 150; u.vc.value = 1; u.k.value = .3 * ht; u.tm.value = t * .4; }
+    var ht = back ? heat(b) : 0; glow.visible = wake.visible = ht > .01 && !foc1; glow.position.copy(k2.position); glow.rotation.copy(k2.rotation); glow.material.uniforms.k.value = ht; glow.material.uniforms.tm.value = t;
+    if (wake.visible) { var p0 = at(M.D, t - 1), p9 = at(M.D, t + 1), va = Math.atan2(p9[2] - p0[2], p9[1] - p0[1]), wu = wake.material.uniforms; wake.position.set(k2.position.x + Math.cos(b[4]) * 24, k2.position.y + Math.sin(b[4]) * 24, 0); wu.d.value.set(-Math.cos(va), -Math.sin(va), 0); wu.w0.value = 6 + 22 * Math.abs(Math.sin(b[4] - va)); wu.k.value = ht; wu.tm.value = t; }
     // 機械臂：平時張開，箭體到位時合攏
     var L = back ? M.catch2 : M.landing || 1e9, cls = G ? G.cls : ss(L - 4.5, L - .3, t), y = back ? M.hCatch2 + 37.2 : M.hCatch + 63.1; if (!back) y = mix(114, y, ss(M.sep, M.sep + 60, t)); arms.position.y = y; chop.forEach(function (o, i) { o.rotation.y = (i ? 1 : -1) * mix(.62, 0, cls); }); cable.scale.y = 146 - y; cable.position.y = (146 + y) / 2; qd.rotation.y = 1.5 * ss(-1, 3, t) * (back ? 1 : 1);
   }
@@ -746,12 +790,12 @@ if (R3) (function () {
     for (var i = 0; i < n; i++) { var y = 8.7 + (i + .5) * .19 + d * .55 + (i + .5 - n / 2) * (gap - .19) + (hash(i) - .5) * d * .02, jx = (hash(i + 20) - .5) * d * .02, jz = (hash(i + 30) - .5) * d * .02, e = clamp(d / 60, 0, 1), rx = (hash(i + 3) - .5) * .35 * e, rz = (hash(i + 6) - .5) * .35 * e; dm.rotation.set(rx, 0, rz); dm.position.set(jx, y, jz); dm.scale.set(1, d > 0 ? 1 : 1.18, 1); dm.updateMatrix(); bus.setMatrixAt(i, dm.matrix); var mm = dm.matrix.clone(); for (var j = 0; j < 2; j++) { var w = .4 + 8.6 * wing, kk = j ? -1 : 1; dm.rotation.set(0, 0, 0); dm.position.set(kk * (1.95 + w / 2) * (wing > .01 ? 1 : .3), .12, 0); dm.scale.set(w, wing > .01 ? 1 : .01, 1); dm.updateMatrix(); arr.setMatrixAt(i * 2 + j, mm.clone().multiply(dm.matrix)); } }
     bus.instanceMatrix.needsUpdate = arr.instanceMatrix.needsUpdate = true; sats.visible = ft > 0;
   }
-  var tmp = new V(), tgt = new V();
+  var tmp = new V(), tgt = new V(), still = matchMedia('(prefers-reduced-motion:reduce)').matches;
   function view(who, x, y, w, h, t, a, b) {
     var f = who === 2 ? b : a, ox = f[1], oh = f[2], asp = w / h, stack = t <= M.sep + 1, back = t >= M.ret, net = inNet(t), ph, hk, fov = 38, cen, dist, L;
     R3.setViewport(x, H - y - h, w, h); R3.setScissor(x, H - y - h, w, h);
     if (net) {
-      near.forEach(function (o) { o.visible = false; }); con.visible = true; var half = Math.atan(Math.tan(fov * Math.PI / 360) * Math.min(1, asp)); hk = (6921 / Math.sin(half * .86) - 6371) * uz; hk = Math.max(2500, hk); ph = ox / RE + (t - M.net) * .012 - ua; cam.position.set(0, 0, 0); var F = frame(ph), nz = new V(0, 0, 1), nl = new V(nz.dot(F.x), 0, nz.dot(F.z)).normalize(); cam.up.copy(nl); cam.near = 50; cam.far = 60000; cam.lookAt(Math.sin(ue * .4) * nl.x * .6, -1, Math.sin(ue * .4) * nl.z * .6);
+      near.forEach(function (o) { o.visible = false; }); con.visible = true; var half = Math.atan(Math.tan(fov * Math.PI / 360) * Math.min(1, asp)); hk = (6921 / Math.sin(half * .86) - 6371) * uz; hk = Math.max(2500, hk); u.dim.value = 1; ph = ox / RE + (t - M.net) * .012 - ua; cam.position.set(0, 0, 0); var F = frame(ph), nz = new V(0, 0, 1), nl = new V(nz.dot(F.x), 0, nz.dot(F.z)).normalize(); cam.up.copy(nl); cam.near = 50; cam.far = 60000; cam.lookAt(Math.sin(ue * .4) * nl.x * .6, -1, Math.sin(ue * .4) * nl.z * .6);
       var k = t - M.net, sp = ss(0, 58, k), put = function (n, g, r) { cp[n * 3] = g.dot(F.x) * r; cp[n * 3 + 1] = g.dot(F.y) * r - 6371 - hk; cp[n * 3 + 2] = g.dot(F.z) * r; }, ci5 = Math.cos(.925), si5 = Math.sin(.925), n = 0, i, j, g = new V();
       for (i = 0; i < 72; i++) { var O = i * TAU / 72, cO = Math.cos(O), sO = Math.sin(O); for (j = 0; j < 22; j++) { var th = j * TAU / 22 + i * .11 + k * .035, c = Math.cos(th), s = Math.sin(th); g.set(cO * c - sO * s * ci5, sO * c + cO * s * ci5, s * si5); put(n++, g, 6921); } }
       for (i = 0; i < 40; i++) { th = ox / RE + k * .035 + (i < P.sats ? i / P.sats * TAU * sp * .98 + i * .004 : 0); g.copy(U0).multiplyScalar(Math.cos(th)).addScaledVector(DI, Math.sin(th)); put(n++, g, 6371 + mix(265, 550, ss(0, 45, k)) + 6); }
@@ -782,7 +826,7 @@ if (R3) (function () {
         var gs = G.kind === 'ship', gT = Math.max(G.y + (gs ? 54 : 80), gs ? 62 : 158), gB = gs ? -14 : Math.min(G.y - 22, 42), gL = Math.min(G.x - 14, gs ? -48 : -30), gR = Math.max(G.x + 14, gs ? 48 : 26), gv = Math.tan(fov * Math.PI / 360); cen.set((gL + gR) / 2 - G.x, (gT + gB) / 2 - G.y, 0); dist = Math.max((gT - gB) / 2 / gv * 1.36, (gR - gL) / 2 / gv / asp * 1.12) * uz;
         var ga = 1.42 + ua, ge = clamp((gs ? .13 : .07) + ue, -.2, 1.3); cam.position.set(cen.x - Math.cos(ga) * Math.cos(ge) * dist, cen.y + Math.sin(ge) * dist, Math.sin(ga) * Math.cos(ge) * dist); cam.position.y = Math.max(cam.position.y, -oh + 3);
       }
-      if (mode !== 1) cam.lookAt(cen); ph = (ox + cam.position.x) / RE; hk = Math.max(.003, (oh + cam.position.y + 8) / 1000); u.h.value = hk; u.px.value = -(ox + cam.position.x) / 1000; u.pz.value = -cam.position.z / 1000;
+      if (mode !== 1) cam.lookAt(cen); u.dim.value = back && !G && M.big ? 1 - .62 * heat(b) : 1; if (!still) { var sv = (G ? .25 : 1) * f[5] * Math.sqrt(f[6] / (who === 2 ? M.V.S2.n * 2 : M.V.S1.n)) * Math.exp(-f[2] / 22000) + (G ? 0 : .35 * clamp(f[8] / 35000, 0, 1) + (back ? .45 * heat(b) : 0)), sk = .0042 * Math.min(1.1, sv); if (sk > 1e-4) { var tq = G ? G.t : t; cam.rotateX(sk * (Math.sin(tq * 47) + .7 * Math.sin(tq * 71 + 1) + .5 * Math.sin(tq * 23 + 2))); cam.rotateY(sk * .8 * (Math.sin(tq * 53 + 3) + .7 * Math.sin(tq * 37 + 4))); } } ph = (ox + cam.position.x) / RE; hk = Math.max(.003, (oh + cam.position.y + 8) / 1000); u.h.value = hk; u.px.value = -(ox + cam.position.x) / 1000; u.pz.value = -cam.position.z / 1000;
       smoke(ox, oh, t);
     }
     cam.aspect = asp; cam.updateProjectionMatrix(); var sy = y === 0 ? 105 / h : 0; cam.projectionMatrix.elements[9] = sy; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert(); u.sy.value = sy; cam.updateMatrixWorld();
@@ -820,7 +864,7 @@ function startGame() {
   G = newCatch(gLv, !M.big, gC);  G.wx = M.big ? 0 : M.shipX; $('m1').firstChild.nodeValue = M.big ? '離機械臂' : '離甲板'; G.thr = autoThr(G); pg.x = .5; pg.y = gLv === 2 ? yOfT(G.thr) : yOfV(gLv, -G.vy); pg.onY = false; $('top').className = 'game'; $('lx').textContent = gLv === 2 ? '傾斜' : '左右'; $('ly').textContent = gLv === 2 ? '油門' : '上下'; $('hvt').textContent = gLv === 2 ? (M.big ? '懸停' : '最小推力') : '停住'; $('yt').textContent = gLv === 2 ? '全推力' : '上升'; $('yb').textContent = gLv === 2 ? '熄火' : '降得快'; pg.on = false; keysG = {}; ci = 0; ua = 0; ue = 0; uz = 1; gameUI(true);
   $('evt').textContent = M.big ? '親手夾取' : '親手降落'; $('txt').textContent = (M.big ? ['左手控制左右，把助推器移進藍色光柱；放手就停住。下降放手會自動，想快想慢再用右手拉。', '左手左右、右手上下速度，跟著空心圓圈拉就對了。一定要從上方進入機械臂。', '左手傾斜、右手油門，還有側風。一定要從上方進入機械臂，掉到下面就失敗。'] : ['左手控制左右，把火箭移進藍色光柱；放手就停住。下降放手會自動，想快想慢再用右手拉。', '左手左右、右手上下速度，跟著空心圓圈拉。甲板會隨浪起伏，輕輕放下。', '左手傾斜、右手油門。推力最小也比火箭重，懸停不了：先熄火落下，再抓時機點火煞住。'])[gLv]; if (gC) $('txt').textContent = ['', '強側風會一直把火箭往旁邊推，陣風時大時小。看「水平偏移」下方箭頭，那是風吹的方向，提早往反方向補。', '途中引擎會突然故障：推力變小、箭體歪一下。平常就別降太快，留點餘裕。', '強側風，再加上途中引擎故障。先求穩，降慢一點。'][gC]; $('txt').style.visibility = ''; $('tg1').style.display = $('tg2').style.display = 'none';
 }
-function endGame() { if (!G) return; G = null; $('evt').style.color = ''; M = gSave.M; P = gSave.P; T = gSave.T; ci = gSave.ci; $('top').className = ''; $('txt').style.visibility = ''; $('cam').textContent = cams[ci]; lastK = ''; gameUI(false); setPlay(false); buildHud(); }
+function endGame() { if (!G) return; G = null; hush(); $('evt').style.color = ''; M = gSave.M; P = gSave.P; T = gSave.T; ci = gSave.ci; $('top').className = ''; $('txt').style.visibility = ''; $('cam').textContent = cams[ci]; lastK = ''; gameUI(false); setPlay(false); buildHud(); }
 var gst = function (id, v, u, c, note) { var e = $(id), b = e.querySelector('strong'), n = e.querySelector('span'); b.textContent = v; var s = document.createElement('small'); s.textContent = ' ' + u; b.appendChild(s); e.className = c || ''; if (n) n.textContent = note || ''; };
 var WHY = { under: ['錯過機械臂了', '助推器只能從上方落進機械臂。掉到下面就算失敗，不能再飛回來。沒對準時先停在上方等。'], ground: ['掉過機械臂了', '助推器沒有著陸腳，落到地面就毀了。越接近機械臂要越慢，跟著建議速度走。'], tower: ['撞上發射塔', '往左飛過頭了。看著藍色光柱，快到時提早放手或往右推。'], lost: ['飛離航線', '離發射塔太遠，任務中止。'] };
 function gameOver() {
@@ -839,7 +883,7 @@ function gameFrame(dt) {
   var pct = function (v, a, b) { return a + clamp(v, 0, 1) * (b - a) + '%'; }, hid = G.lv === 2 || G.over ? 'none' : ''; $('tipX').style.display = hid; $('tipY').style.display = G.lv === 1 ? hid : 'none'; $('tipX').style.left = pct(.5 + wantN(G) / 2, 16, 84); $('tipY').style.top = pct(G.lv === 2 ? 0 : yOfV(G.lv, goalV(G)), 17, 83); $('kx').style.left = pct(pg.x, 16, 84); $('ky').style.top = pct(pg.y, 17, 83);
   gst('m1', String(Math.round(dh) || 0), 'm', dh < -.5 && !G.over ? 'bad' : ''); $('m2').firstChild.nodeValue = d < -.05 ? '上升' : '下降'; gst('m2', Math.abs(d).toFixed(Math.abs(d) < 10 ? 1 : 0), 'm/s', d < -1 ? 'bad' : dh < 0 ? '' : d > sug * 1.18 + 1 ? 'bad' : 'good', d < -1 ? '油門太大' : dh > 0 && !G.over ? sug < 1 ? '先停住對準' : '建議 ' + sug.toFixed(0) + (d > sug * 1.18 + 1 ? '，太快' : d < sug * .5 - 1 ? '，偏慢' : '') : ''); gst('m3', Math.abs(G.x).toFixed(Math.abs(G.x) < 10 ? 1 : 0), 'm', Math.abs(G.x) < (G.kind === 'ship' ? 8 : G.lim.x) ? 'good' : '', (Math.abs(G.x) < (G.kind === 'ship' ? 8 : G.lim.x) ? '對準了' : G.x > 0 ? '往左移' : '往右移') + (G.wind ? ' 風' + (G.w > 0 ? '→' : '←') + Math.abs(G.w).toFixed(0) : ''));
   var hl = pct(G.lv === 2 ? yOfT(Math.max(G.tmin, (G.D + G.m) * G0 / G.F)) : VUP, 17, 83); $('hv').style.top = hl; $('hvt').style.top = 'calc(' + hl + (G.lv === 2 ? ' - 22px)' : ' + 2px)'); $('m1').querySelector('span').textContent = '燃料 ' + Math.round(G.m / G.m0 * 100) + '%';
-  drawGame(); var sa = PAD.slice(); sa[2] = G.y; sa[5] = G.on && !G.over ? G.thr : 0; sa[6] = M.big ? 5 : 2; playing = son; sound(sa, PAD); playing = false;
+  if (au && son) { if (G.out && !G.sP) { G.sP = 1; au.pop(); } if (G.over && !G.sO) { G.sO = 1; if (G.over === 'ok') au.clunk(); else if (G.bad) au.blast(); } if (G.hit && !G.sH) { G.sH = 1; au.blast(); } } drawGame(); var sa = PAD.slice(); sa[2] = G.y; sa[5] = G.on && !G.over ? G.thr : 0; sa[6] = M.big ? 5 : 2; sound(sa, PAD);
 }
 (function () {
   var bind = function (id, on, fn) { var p = $(id), pid = null, mv = function (e) { var r = p.getBoundingClientRect(); fn(clamp((e.clientX - r.left - r.width * .16) / (r.width * .68), 0, 1), clamp((e.clientY - r.top - r.height * .17) / (r.height * .66), 0, 1)); };
@@ -909,7 +953,7 @@ var OP = { open: false }, CITY = [['台北', 25.04, 121.56, 'Asia/Taipei', '台�
   function all() { m = ORB[M.big ? 'starship' : 'falcon']; sel = -1; $('oC').value = ci; var d = new Date(L - new Date(L).getTimezoneOffset() * 60000); $('oL').value = d.toISOString().slice(0, 16); list(); draw(); where(); $('oD').textContent = (M.big ? '軌道依第 16 次試飛的公開時程推估（高度 275 公里、傾角 30.5 度），預設起飛時間是該次實際升空的時刻。' : '依 Falcon 9 從佛羅里達往傾角 53 度發射推估，預設沿用同一個起飛時間，可自行更改。') + '不是官方軌道，過境時間可能差幾分鐘，越後面誤差越大。肉眼可見的條件：天黑、衛星照得到太陽、仰角高於 10 度，還要天氣好。星表取自 d3-celestial（Olaf Frohn，BSD-3）。地圖和星空都能雙指縮放，點兩下快速放大。橘色是前後各半圈，藍色虛線是所選城市看得到的範圍。'; }
   function tick(n) { if (!OP.open) return; if (play) { var d = tick.l ? Math.min(.1, (n - tick.l) / 1000) : 0; t += d * (view === 'sky' ? 30 : 500); if (t >= m.end) { t = m.end; stop(); } if (view === 'map') fol(mz > 2 ? .2 : .06); draw(); } tick.l = n; requestAnimationFrame(tick); }
   function fol(k) { var p = subPt(satE(m, t)); cen = wrap(cen + wrap(p[1] - cen) * k); if (mz > 1.3) cla += (p[0] - cla) * k; }
-  function open() { wasP = playing; setPlay(false); OP.open = true; $('orb').hidden = false; $('orb').scrollTop = 0; m = ORB[M.big ? 'starship' : 'falcon']; var n = (Date.now() - L) / 1000; t = n > 0 && n < m.end ? n : Math.min(t, m.end); cen = CITY[ci][2]; mz = sz = 1; cla = sox = soy = 0; setV(view); all(); $('oX').focus(); requestAnimationFrame(tick); }
+  function open() { wasP = playing; setPlay(false); hush(); OP.open = true; $('orb').hidden = false; $('orb').scrollTop = 0; m = ORB[M.big ? 'starship' : 'falcon']; var n = (Date.now() - L) / 1000; t = n > 0 && n < m.end ? n : Math.min(t, m.end); cen = CITY[ci][2]; mz = sz = 1; cla = sox = soy = 0; setV(view); all(); $('oX').focus(); requestAnimationFrame(tick); }
   function close() { OP.open = false; stop(); $('orb').hidden = true; setPlay(wasP); }
   $('orbB').addEventListener('click', open); $('oX').addEventListener('click', close); addEventListener('keydown', function (e) { if (e.key === 'Escape' && OP.open) close(); });
   $('oC').addEventListener('change', function () { ci = +this.value; cen = CITY[ci][2]; if (mz > 1.3) cla = CITY[ci][1]; save(); sel = -1; list(); draw(); }); $('oL').addEventListener('change', function () { var v = new Date(this.value).getTime(); if (v) { L = v; save(); all(); } });
@@ -931,7 +975,7 @@ var OP = { open: false }, CITY = [['台北', 25.04, 121.56, 'Asia/Taipei', '台�
   addEventListener('resize', function () { if (OP.open) draw(); });
 })();
 // ---------- 主迴圈 ----------
-function autoRate() { var d = 99, s = 99; M.ev.forEach(function (e) { var k = e.t - T; if (k >= 0) d = Math.min(d, k); else s = Math.min(s, -k); }); if (T > (M.landburn || 1e9) && T < (M.landing || M.crash || 0) + 4) return M.big ? 1.2 : 1.6; if (M.catch2 && T > M.flip - 3) return 1; if (M.big && T > M.deploy + 6 && T < M.solar - 3) return 4; return clamp(Math.min(d - 2, s - 7) / 2.2, T < 14 ? 1 : 1.5, T > M.ret ? 45 : M.net && T > M.seco ? 18 : 10); }
+function autoRate() { if (son && T < 6) return 1; var d = 99, s = 99; M.ev.forEach(function (e) { var k = e.t - T; if (k >= 0) d = Math.min(d, k); else s = Math.min(s, -k); }); if (T > (M.landburn || 1e9) && T < (M.landing || M.crash || 0) + 4) return M.big ? 1.2 : 1.6; if (M.catch2 && T > M.flip - 3) return 1; if (M.big && T > M.deploy + 6 && T < M.solar - 3) return 4; return clamp(Math.min(d - 2, s - 7) / 2.2, T < 14 ? 1 : 1.5, T > M.ret ? 45 : M.net && T > M.seco ? 18 : 10); }
 var last = 0, slow = 0, frames = 0;
 function step(dt) {
   if (G) return gameFrame(dt);
