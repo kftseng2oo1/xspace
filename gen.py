@@ -1,4 +1,5 @@
 import asyncio, json, os, edge_tts
+os.makedirs('voice', exist_ok=True)
 L = json.load(open('lines.json', encoding='utf-8'))
 async def one(k, v):
     f = f'voice/{k}.mp3'
