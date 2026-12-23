@@ -32,13 +32,14 @@ button svg{width:22px;height:22px;fill:currentColor}
 #veh{position:absolute;right:12px;top:8px;display:flex;background:rgba(31,20,28,.72);border-radius:10px}#veh button{background:none;height:44px;padding:0 10px;font-size:14px;color:var(--dim)}#veh button[aria-pressed=true]{background:var(--ink);color:#1f141c;font-weight:700}
 #top h1{height:42px}#row{flex-wrap:nowrap}#clock{white-space:nowrap}#evt{line-height:1.2}
 #orbB{position:absolute;right:122px;bottom:12px;background:rgba(31,20,28,.82);font-weight:700;padding:0 14px;display:none}#try{position:absolute;right:12px;bottom:12px;background:var(--s1);color:#1f141c;font-weight:700;padding:0 14px}#try[hidden],#gm[hidden],#gp[hidden],#gr[hidden]{display:none}
+#nrB{position:absolute;right:12px;bottom:64px;background:rgba(31,20,28,.82);font-weight:700;padding:0 14px}#nrB[aria-pressed=true]{background:var(--ink);color:#1f141c}#nrB[hidden],#nr[hidden]{display:none}#stage.nar #orbB,#stage.nar #try,#stage.nar #nrB,#stage.nar .tag{display:none!important}#nr{position:absolute;inset:auto 16px 16px;margin:auto;max-width:420px;background:rgba(31,20,28,.94);border-radius:16px;padding:16px 18px}#nr h2{margin:0;font-size:calc(21px*min(var(--k),1.25));line-height:1.3;text-wrap:balance}#nr p{margin:8px 0 0;font-size:calc(16px*min(var(--k),1.25));line-height:1.55}#stage.nar~* #txt,#stage.nar #txt{visibility:hidden}#nr .go{margin-top:14px}#nr #nGo{background:var(--s1);color:#1f141c;font-weight:700}@media(max-height:480px) and (min-width:600px){#nr{inset:auto 150px 12px auto;max-width:390px;padding:12px 16px}#nr p{font-size:15px;margin-top:4px}#nr .go{margin-top:8px}}
 #gr{position:absolute;inset:auto 16px 16px;margin:auto;max-width:380px;background:rgba(31,20,28,.94);border-radius:16px;padding:16px 18px}#gr h2{margin:0;font-size:24px;line-height:1.2}#gr p{margin:6px 0 0;font-size:calc(15px*var(--k));line-height:1.5}#gr .go{margin-top:12px}#gr .go{gap:8px}#gr .go button{padding:0 6px;white-space:nowrap}#gr #again{background:var(--s1);color:#1f141c;font-weight:700}
 #msg{position:absolute;inset:auto 16px 20px;text-align:center;font-size:15px;color:#1f141c}
 </style>
 <main id="stage"><canvas id="gl" tabindex="0" aria-label="3D 火箭畫面，拖曳旋轉、雙指縮放"></canvas>
 <div id="top"><h1>星鏈發射模擬</h1><div id="row"><span id="clock" class="num">T−00:10</span><span id="evt">倒數</span></div><p id="txt">載入 3D 引擎中。</p></div>
 <div id="veh" role="group" aria-label="選擇火箭"><button data-v="falcon">Falcon 9</button><button data-v="starship">Starship</button></div>
-<span class="tag" id="tg1">第一節</span><span class="tag" id="tg2">第二節</span><button id="orbB">軌道星空</button><button id="try" hidden>親手夾取</button><div id="gr" hidden role="status"><h2 id="gt"></h2><p id="gd" class="num"></p><div class="go"><button id="again">再試一次</button><button id="rvB">檢討</button><button id="back">回到任務</button></div></div><div id="msg" hidden></div></main>
+<span class="tag" id="tg1">第一節</span><span class="tag" id="tg2">第二節</span><button id="orbB">軌道星空</button><button id="try" hidden>親手夾取</button><button id="nrB" aria-pressed="false">解說 關</button><div id="nr" hidden role="status"><h2 id="nq"></h2><p id="na"></p><div class="go"><button id="nGo">繼續</button><button id="nOff">關掉解說</button></div></div><div id="gr" hidden role="status"><h2 id="gt"></h2><p id="gd" class="num"></p><div class="go"><button id="again">再試一次</button><button id="rvB">檢討</button><button id="back">回到任務</button></div></div><div id="msg" hidden></div></main>
 <style>
 #panel{flex:none;padding:10px 16px max(10px,env(safe-area-inset-bottom));width:100%}
 #panel>*{max-width:1100px;margin-inline:auto}
@@ -447,6 +448,38 @@ function review(L, g, A) { // A 為自動駕駛紀錄。回傳最多三項，依
   return R.sort(function (a, b) { return b.sev - a.sev; }).slice(0, 3).sort(function (a, b) { return a.i - b.i; });
 }
 
+// ===== 任務解說：[事件, 延後秒數, 問題, 回答] =====
+var WHYS = {
+  starship: [
+    ['liftoff', 6, '為什麼起飛這麼慢？', '全重約九成是推進劑，推力只比重量多一些。燃料越燒越少、箭體越來越輕，之後會越飛越快。'],
+    ['maxq', 0, '為什麼這時要收油門？', '飛得越快，風壓越大；飛得越高，空氣越薄。兩者拉扯，這一刻箭身受力最重，先收一點油門，過了再全力加速。'],
+    ['hotstage', 1.2, '為什麼還沒分開就點火？', '飛船先點火，再把助推器推開，推力就不會中斷，能多載一些東西。代價是助推器頂部得耐得住火焰。'],
+    ['boostback', 5, '為什麼要掉頭飛回去？', '助推器正以每小時數千公里衝向海上。折返要多花燃料，但能直接回到發射塔，不必出海拖運。'],
+    ['landburn', 3, '為什麼等到最後才煞車？', '引擎開得越久，對抗重力白花的燃料就越多。越晚點火越省，代價是幾乎沒有第二次機會。'],
+    ['catch1', 2.5, '為什麼用夾的，不裝著陸腳？', '著陸腳很重，拿掉就能多載貨。夾住後可以直接放回發射台，縮短下次發射的準備時間。'],
+    ['seco', 3, '關掉引擎，為什麼不會掉下來？', '其實一直在往下掉，只是橫向飛得夠快：每往下掉一點，地面也剛好彎下去一點，於是一直繞著地球轉。'],
+    ['deploy', 30, '衛星為什麼先放在低軌道？', '低處還有稀薄的空氣。萬一衛星故障，很快就會被拖下來燒掉，不會變成太空垃圾；正常的再自己升上去。'],
+    ['net', 6, '為什麼需要這麼多顆？', '軌道低，訊號來回快，但每顆只照得到一小片地面，幾分鐘就飛過頭頂，所以要很多顆接力。'],
+    ['reentry', 760, '為什麼會發光？', '主要不是摩擦。飛船衝太快，前方空氣來不及讓開，被猛烈壓縮，熱到發光。用寬大的腹部迎風，可以早點在高空減速。'],
+    ['belly', 8, '為什麼要橫著掉下來？', '橫躺時迎風面積大，空氣會幫忙煞車，幾乎不用花燃料。四片襟翼負責保持平衡。'],
+    ['flip', 3.2, '為什麼最後一刻才翻身？', '盡量讓空氣煞車到低空，剩下的速度才交給引擎。越晚翻越省燃料，容許出錯的時間也越短。'],
+    ['catch2', 3, '為什麼兩節都要收回來？', '火箭貴在機體和引擎，燃料只占一小部分。兩節都能再飛，每次發射的成本才有機會大幅降低。']
+  ],
+  falcon: [
+    ['liftoff', 6, '為什麼起飛這麼慢？', '全重九成以上是推進劑，剛離地時推力只比重量多一些。燃料越燒越少、箭體越來越輕，之後會越飛越快。'],
+    ['maxq', 0, '為什麼這時要收油門？', '飛得越快，風壓越大；飛得越高，空氣越薄。兩者拉扯，這一刻箭身受力最重，先收一點油門，過了再全力加速。'],
+    ['sep', 2, '為什麼要分成兩節？', '燃料用完的空箭體只是累贅。丟下它，第二節就能用較小的引擎，把衛星推到入軌速度。'],
+    ['fairing', 2, '為什麼把鼻錐丟掉？', '整流罩在濃密大氣裡保護衛星。到了這個高度空氣極薄，不再需要，早點丟掉就少背一份重量。'],
+    ['entry', 4, '為什麼在高空先煞一次車？', '第一節沒有厚重的隔熱磚。衝進濃密大氣前先點火減速，避免引擎和箭身過熱、受力過大。'],
+    ['landburn', 4, '為什麼不能慢慢停下來？', '箭體快空了，一具引擎開到最小，推力還是大於重量，沒辦法懸停。必須算準時間，剛好在甲板高度減到零。'],
+    ['landing', 3, '為什麼降在海上？', '飛回陸地要多留很多燃料。讓船到落點等它，省下的燃料就能多載幾顆衛星。'],
+    ['seco', 3, '關掉引擎，為什麼不會掉下來？', '其實一直在往下掉，只是橫向飛得夠快：每往下掉一點，地面也剛好彎下去一點，於是一直繞著地球轉。'],
+    ['deploy', 14, '衛星為什麼先放在低軌道？', '低處還有稀薄的空氣。萬一衛星故障，很快就會被拖下來燒掉，不會變成太空垃圾；正常的再自己升上去。'],
+    ['net', 6, '為什麼需要這麼多顆？', '軌道低，訊號來回快，但每顆只照得到一小片地面，幾分鐘就飛過頭頂，所以要很多顆接力。']
+  ]
+};
+function whyList(M) { var E = {}; M.ev.forEach(function (e) { E[e.k] = e.t; }); return WHYS[M.big ? 'starship' : 'falcon'].filter(function (w) { return E[w[0]] !== undefined; }).map(function (w) { return { t: Math.min(E[w[0]] + w[1], M.end - .5), q: w[2], a: w[3] }; }).sort(function (a, b) { return a.t - b.t; }); }
+
 </script>
 <script>
 {
@@ -557,8 +590,15 @@ function drawTL() {
   tx.fillStyle = 'rgba(31,20,28,.45)'; tx.fillRect(x, 0, tl.width - x, tl.height); tx.fillStyle = '#fbeee8'; tx.fillRect(clamp(x - 1.5 * d, 0, tl.width - 3 * d), 0, 3 * d, tl.height);
   tl.setAttribute('aria-valuenow', Math.round(T)); tl.setAttribute('aria-valuetext', $('clock').textContent + ' ' + $('evt').textContent);
 }
-function setPlay(v) { playing = v; $('pp').setAttribute('d', v ? 'M6 5h4v14H6zM14 5h4v14h-4z' : 'M7 5l12 7-12 7z'); }
-function seek(t) { T = clamp(t, -10, M.end); curRate = 1; }
+var cardH = 0, nar = false, whyM = null, whyL = []; try { nar = localStorage.getItem('starnar') === '1'; } catch (e) {}
+function whyHide() { if ($('nr').hidden) return; $('nr').hidden = true; cardH = 0; $('stage').classList.remove('nar'); if (window.speechSynthesis) try { speechSynthesis.cancel(); } catch (e) {} }
+function whySet(v) { nar = v; $('nrB').setAttribute('aria-pressed', v); $('nrB').textContent = '解說 ' + (v ? '開' : '關'); try { localStorage.setItem('starnar', v ? '1' : '0'); } catch (e) {} }
+function whyAt(a, b) { // 播放經過關鍵時刻：停下來說明原因
+  if (!nar) return 0; if (whyM !== M) { whyM = M; whyL = whyList(M); } for (var i = 0; i < whyL.length; i++) { var w = whyL[i]; if (w.t > a && w.t <= b) { T = w.t; setPlay(false); $('nq').textContent = w.q; $('na').textContent = w.a; $('nr').hidden = false; $('stage').classList.add('nar'); cardH = $('nr').offsetHeight; if (son) say(w.q + w.a, 1.05); return 1; } } return 0;
+}
+whySet(nar); $('nrB').addEventListener('click', function () { whySet(!nar); }); $('nGo').addEventListener('click', function () { curRate = 1; setPlay(true); }); $('nOff').addEventListener('click', function () { whySet(false); curRate = 1; setPlay(true); });
+function setPlay(v) { playing = v; if (v) whyHide(); $('pp').setAttribute('d', v ? 'M6 5h4v14H6zM14 5h4v14h-4z' : 'M7 5l12 7-12 7z'); }
+function seek(t) { whyHide(); T = clamp(t, -10, M.end); curRate = 1; }
 function jump(s) { var l = M.ev.map(function (e) { return e.t - 2; }), i; if (s > 0) { for (i = 0; i < l.length; i++) if (l[i] > T + .5) return seek(l[i]); seek(M.end); } else { for (i = l.length - 1; i >= 0; i--) if (l[i] < T - 3) return seek(l[i]); seek(-10); } }
 var tdrag = false, tseek = function (e) { var r = tl.getBoundingClientRect(); seek(tOf((e.clientX - r.left) / r.width)); };
 tl.addEventListener('pointerdown', function (e) { tdrag = true; try { tl.setPointerCapture(e.pointerId); } catch (x) {} tseek(e); });
@@ -617,7 +657,7 @@ function setSnd(v) {
 $('snd').addEventListener('click', function (e) { setSnd(!son); e.stopPropagation(); });
 addEventListener('click', function () { if (sWant) setSnd(true); else if (son && ac && ac.state !== 'running') ac.resume(); }); // 上次有開聲音：第一次點畫面就恢復
 document.addEventListener('visibilitychange', function () { if (!ac) return; if (document.hidden) { hush(); ac.suspend(); } else if (son) ac.resume(); });
-function say(x) { if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) return; try { speechSynthesis.cancel(); var w = new SpeechSynthesisUtterance(x); w.lang = 'zh-TW'; w.rate = 1.25; w.volume = .9; speechSynthesis.speak(w); } catch (e) {} }
+function say(x, rt) { if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) return; try { speechSynthesis.cancel(); var w = new SpeechSynthesisUtterance(x); w.lang = 'zh-TW'; w.rate = rt || 1.25; w.volume = .9; speechSynthesis.speak(w); } catch (e) {} }
 function cueList() { // 到時間就響一次的聲音
   var L = [], E = {}, m1 = function (a) { for (var i = 1; i < a.length; i++) if (a[i - 1][9] > 1 && a[i][9] <= 1 && a[i][2] < 40000 && a[i][0] > M.sep) return a[i]; }, on = function (t, f) { if (t) L.push([t, f]); }; M.ev.forEach(function (e) { E[e.k] = e.t; });
   for (var i = 10; i > 0; i--) (function (n) { on(-n, function () { au.beep(); if (curRate < 1.4 && n < 10) say('' + n); }); })(i); on(.01, function () { au.beep(1); if (curRate < 1.4) say('升空'); });
@@ -630,7 +670,7 @@ function loud(r, n) { return r[5] * Math.sqrt(r[6] / n) * (.12 + .88 * Math.exp(
 function sound(a, b) {
   if (!au || !son) return; var back = T >= M.ret && !G, l = Math.min(1, Math.max(loud(a, M.V.S1.n) * (G ? 1.5 : 1), b[5] * (back ? .5 : .14))), q = back ? b : a, w = clamp(q[8] / 32000, 0, 1), h = back ? heat(b) : 0;
   if (G) w = clamp(Math.hypot(G.vx - G.w, G.vy) / 110, 0, .45) + (G.c & 1 ? Math.abs(G.w) / 45 : 0);
-  if (inNet(T) && !G) w = l = 0; if (!playing && !G) return hush();
+  if (inNet(T) && !G) w = l = 0; if (!playing && !G) return au.set({ eng: 0, crack: 0, wind: 0, wf: 600 }, .06);
   au.set({ eng: Math.min(1, l + h * .3), crack: l * Math.exp(-q[2] / 6000), wind: Math.min(1, .7 * Math.sqrt(w) * (.8 + .2 * Math.sin(T * 1.7)) + h * .45), wf: h > .05 ? 260 + 120 * Math.sin(T * 2.3) : 420 + 900 * w });
   if (G) return; if (cueM !== M) { cueM = M; cues = cueList(); sLast = T; } if (sLast !== null && T > sLast && T - sLast < 3) cues.forEach(function (c) { if (c[0] > sLast && c[0] <= T) c[1](); }); sLast = T;
 }
@@ -866,8 +906,8 @@ if (R3) (function () {
       if (mode !== 1) cam.lookAt(cen); u.dim.value = back && !G && M.big ? 1 - .62 * heat(b) : 1; if (!still) { var sv = (G ? .25 : 1) * f[5] * Math.sqrt(f[6] / (who === 2 ? M.V.S2.n * 2 : M.V.S1.n)) * Math.exp(-f[2] / 22000) + (G ? 0 : .35 * clamp(f[8] / 35000, 0, 1) + (back ? .45 * heat(b) : 0)), sk = .0042 * Math.min(1.1, sv); if (sk > 1e-4) { var tq = G ? G.t : t; cam.rotateX(sk * (Math.sin(tq * 47) + .7 * Math.sin(tq * 71 + 1) + .5 * Math.sin(tq * 23 + 2))); cam.rotateY(sk * .8 * (Math.sin(tq * 53 + 3) + .7 * Math.sin(tq * 37 + 4))); } } ph = (ox + cam.position.x) / RE; hk = Math.max(.003, (oh + cam.position.y + 8) / 1000); u.h.value = hk; u.px.value = -(ox + cam.position.x) / 1000; u.pz.value = -cam.position.z / 1000;
       smoke(ox, oh, t);
     }
-    cam.aspect = asp; cam.updateProjectionMatrix(); var sy = y === 0 ? 105 / h : 0; cam.projectionMatrix.elements[9] = sy; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert(); u.sy.value = sy; cam.updateMatrixWorld();
-    var e = cam.matrixWorld.elements; u.r.value.set(e[0], e[1], e[2]); u.up.value.set(e[4], e[5], e[6]); u.f.value.set(-e[8], -e[9], -e[10]); var tn = Math.tan(cam.fov * Math.PI / 360); u.tn.value.set(tn * asp, tn);
+    var cdh = cardH && !G && y + h >= H - 1 && W < 600 ? cardH + 20 : 0, hd = y === 0 ? (cdh ? 70 : 105) : 0; cam.zoom = cdh ? clamp((h - hd - cdh) / (h - hd) * 1.25, .5, 1) : 1; cam.aspect = asp; cam.updateProjectionMatrix(); var sy = (hd - cdh) / h; cam.projectionMatrix.elements[9] = sy; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert(); u.sy.value = sy; cam.updateMatrixWorld();
+    var e = cam.matrixWorld.elements; u.r.value.set(e[0], e[1], e[2]); u.up.value.set(e[4], e[5], e[6]); u.f.value.set(-e[8], -e[9], -e[10]); var tn = Math.tan(cam.fov * Math.PI / 360) / cam.zoom; u.tn.value.set(tn * asp, tn);
     var F2 = frame(ph); u.G.value.set(F2.x.x, F2.y.x, F2.z.x, F2.x.y, F2.y.y, F2.z.y, F2.x.z, F2.y.z, F2.z.z); u.sun.value.set(SUNG.dot(F2.x), SUNG.dot(F2.y), SUNG.dot(F2.z)); u.tm.value = t % 1000;
     sunL.position.copy(u.sun.value).multiplyScalar(100); var warm = Math.exp(-hk / 14) * (1 - ss(.3, .65, u.sun.value.y)); sunL.color.setRGB(1, mix(.97, .74, warm), mix(.93, .5, warm)); sunL.intensity = mix(M.big ? 2.5 : 3.1, 2.7, warm); hemi.intensity = mix(.45, .85, warm); hemi.groundColor.setRGB(mix(.35, .5, warm), mix(.5, .42, warm), mix(.75, .4, warm));
     pm.uniforms.k.value = h * pr / (2 * tn); tmp.copy(u.sun.value).transformDirection(cam.matrixWorldInverse); pm.uniforms.sd.value.set(tmp.x, tmp.y);
@@ -895,8 +935,9 @@ buildTL(); addEventListener('resize', buildTL);
 // ---------- 親手夾取 ----------
 var G = null, gLv = 0, LV = ['入門', '普通', '真實'], gC = 0, CN = ['無', '側風', '故障', '都有'], gSave = null, keysG = {}, best = {}, SH = { hard: ['落地太重', '觸到甲板時太快，著陸腳撐不住。最後 30 公尺跟著建議速度慢慢放。'], tip: ['箭體倒了', '落地時還在橫移或傾斜。先擺正、停住左右，再放下去。'], edge: ['壓到甲板邊緣', '離中心太遠，撞上兩側設備。先對準光柱再下降。'], sea: ['落海了', '沒對準平台。看著藍色光柱，對準後再降。'], lost: ['飛離航線', '離平台太遠，任務中止。'] }, pg = { x: .5, y: .3, on: false, onY: false }; try { best = JSON.parse(localStorage.getItem('starcatch')) || {}; } catch (e) {}
 var tOfY = function (y) { var v = 1 - y, m = G ? G.tmin : .3; return v < .12 ? 0 : m + (1 - m) * (v - .12) / .88; }, yOfT = function (t) { var m = G ? G.tmin : .3; return t < m ? .97 : 1 - (.12 + (t - m) / (1 - m) * .88); };
-function gameUI(on) { ['tel', 'tl', 'ctl', 'veh'].forEach(function (i) { $(i).style.display = on ? 'none' : ''; }); $('gm').hidden = $('gp').hidden = !on; $('gr').hidden = true; if (on) { $('try').hidden = true; $('orbB').style.display = 'none'; } $('lvl').textContent = '難度：' + LV[gLv]; $('cond').textContent = '狀況：' + CN[gC]; if (!on) buildTL(); }
+function gameUI(on) { ['tel', 'tl', 'ctl', 'veh'].forEach(function (i) { $(i).style.display = on ? 'none' : ''; }); $('gm').hidden = $('gp').hidden = !on; $('gr').hidden = true; if (on) { $('try').hidden = true; $('orbB').style.display = 'none'; } $('lvl').textContent = '難度：' + LV[gLv]; $('cond').textContent = '狀況：' + CN[gC]; if (!on) { $('nrB').hidden = !R3; buildTL(); } }
 function startGame() {
+  whyHide(); $('nrB').hidden = true;
   if (!G) { gSave = { M: M, P: P, T: T, play: playing, ci: ci }; if (!M.landing) { M = simulate(DEF[M.big ? 'starship' : 'falcon']); P = M.P; } setPlay(false); }
   G = newCatch(gLv, !M.big, gC);  G.g0 = JSON.stringify(G); G.L = [snap(G)]; G.wx = M.big ? 0 : M.shipX; $('m1').firstChild.nodeValue = M.big ? '離機械臂' : '離甲板'; G.thr = autoThr(G); pg.x = .5; pg.y = gLv === 2 ? yOfT(G.thr) : yOfV(gLv, -G.vy); pg.onY = false; $('top').className = 'game'; $('lx').textContent = gLv === 2 ? '傾斜' : '左右'; $('ly').textContent = gLv === 2 ? '油門' : '上下'; $('hvt').textContent = gLv === 2 ? (M.big ? '懸停' : '最小推力') : '停住'; $('yt').textContent = gLv === 2 ? '全推力' : '上升'; $('yb').textContent = gLv === 2 ? '熄火' : '降得快'; pg.on = false; keysG = {}; ci = 0; ua = 0; ue = 0; uz = 1; gameUI(true);
   $('evt').textContent = M.big ? '親手夾取' : '親手降落'; $('txt').textContent = (M.big ? ['左手控制左右，把助推器移進藍色光柱；放手就停住。下降放手會自動，想快想慢再用右手拉。', '左手左右、右手上下速度，跟著空心圓圈拉就對了。一定要從上方進入機械臂。', '左手傾斜、右手油門，還有側風。一定要從上方進入機械臂，掉到下面就失敗。'] : ['左手控制左右，把火箭移進藍色光柱；放手就停住。下降放手會自動，想快想慢再用右手拉。', '左手左右、右手上下速度，跟著空心圓圈拉。甲板會隨浪起伏，輕輕放下。', '左手傾斜、右手油門。推力最小也比火箭重，懸停不了：先熄火落下，再抓時機點火煞住。'])[gLv]; if (gC) $('txt').textContent = ['', '強側風會一直把火箭往旁邊推，陣風時大時小。看「水平偏移」下方箭頭，那是風吹的方向，提早往反方向補。', '途中引擎會突然故障：推力變小、箭體歪一下。平常就別降太快，留點餘裕。', '強側風，再加上途中引擎故障。先求穩，降慢一點。'][gC]; $('txt').style.visibility = ''; $('tg1').style.display = $('tg2').style.display = 'none';
@@ -1053,7 +1094,7 @@ function autoRate() { if (son && T < 6) return 1; var d = 99, s = 99; M.ev.forEa
 var last = 0, slow = 0, frames = 0;
 function step(dt) {
   if (G) return gameFrame(dt);
-  if (playing) { var net = inNet(T), r = ri ? rates[ri] : autoRate(); if (net) r = Math.min(r, ri ? 5 : 1.5); curRate += (r - curRate) * Math.min(1, dt * 3); T += dt * curRate; if (T >= M.end) { T = M.end; setPlay(false); } }
+  if (playing) { var net = inNet(T), r = ri ? rates[ri] : autoRate(); if (net) r = Math.min(r, ri ? 5 : 1.5); curRate += (r - curRate) * Math.min(1, dt * 3); var tq = T; T += dt * curRate; whyAt(tq, T); if (T >= M.end) { T = M.end; setPlay(false); } }
   hud(); draw3(); sound(st1(T), st2(T));
 }
 function loop(n) { requestAnimationFrame(loop); var dt = last ? (n - last) / 1000 : 0; last = n; if (window.__hold || document.hidden || OP.open || RV) return; if (dt > .034 && dt < .5) slow++; if (++frames > 90) { if (slow > 45 && window.__slow) window.__slow(); slow = frames = 0; } step(Math.min(dt, .1)); }
