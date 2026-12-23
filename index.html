@@ -32,14 +32,14 @@ button svg{width:22px;height:22px;fill:currentColor}
 #veh{position:absolute;right:12px;top:8px;display:flex;background:rgba(31,20,28,.72);border-radius:10px}#veh button{background:none;height:44px;padding:0 10px;font-size:14px;color:var(--dim)}#veh button[aria-pressed=true]{background:var(--ink);color:#1f141c;font-weight:700}
 #top h1{height:42px}#row{flex-wrap:nowrap}#clock{white-space:nowrap}#evt{line-height:1.2}
 #orbB{position:absolute;right:122px;bottom:12px;background:rgba(31,20,28,.82);font-weight:700;padding:0 14px;display:none}#try{position:absolute;right:12px;bottom:12px;background:var(--s1);color:#1f141c;font-weight:700;padding:0 14px}#try[hidden],#gm[hidden],#gp[hidden],#gr[hidden]{display:none}
-#nrB{position:absolute;right:12px;bottom:64px;background:rgba(31,20,28,.82);font-weight:700;padding:0 14px}#nrB[aria-pressed=true]{background:var(--ink);color:#1f141c}#nrB[hidden],#nr[hidden]{display:none}#stage.nar #orbB,#stage.nar #try,#stage.nar #nrB,#stage.nar .tag{display:none!important}#nr{position:absolute;inset:auto 16px 16px;margin:auto;max-width:420px;background:rgba(31,20,28,.94);border-radius:16px;padding:16px 18px}#nr h2{margin:0;font-size:calc(21px*min(var(--k),1.25));line-height:1.3;text-wrap:balance}#nr p{margin:8px 0 0;font-size:calc(16px*min(var(--k),1.25));line-height:1.55}#stage.nar~* #txt,#stage.nar #txt{visibility:hidden}#nr .go{margin-top:14px}#nr #nGo{background:var(--s1);color:#1f141c;font-weight:700}@media(max-height:480px) and (min-width:600px){#nr{inset:auto 150px 12px auto;max-width:390px;padding:12px 16px}#nr p{font-size:15px;margin-top:4px}#nr .go{margin-top:8px}}
+#nrB{position:absolute;right:12px;bottom:64px;background:rgba(31,20,28,.82);font-weight:700;padding:0 14px}#nrB[aria-pressed=true]{background:var(--ink);color:#1f141c}#nrB[hidden],#nr[hidden]{display:none}#stage.nar #orbB,#stage.nar #try,#stage.nar #nrB,#stage.nar .tag{display:none!important}#nr{position:absolute;inset:auto 16px 16px;margin:auto;max-width:420px;background:rgba(31,20,28,.94);border-radius:16px;padding:16px 18px}#nr h2{margin:0;font-size:calc(21px*min(var(--k),1.25));line-height:1.3;text-wrap:balance}#nr p{margin:8px 0 0;font-size:calc(16px*min(var(--k),1.25));line-height:1.55}#stage.nar~* #txt,#stage.nar #txt{visibility:hidden}#nr .go{margin-top:14px;gap:8px}#nr .go button{padding:0 6px;white-space:nowrap}#nr #nw{font-size:calc(14px*min(var(--k),1.25));color:#ffd58a}#nr #nw:empty{display:none}#nr #nGo{background:var(--s1);color:#1f141c;font-weight:700}@media(max-height:480px) and (min-width:600px){#nr{inset:auto 150px 12px auto;max-width:390px;padding:12px 16px}#nr p{font-size:15px;margin-top:4px}#nr .go{margin-top:8px}}
 #gr{position:absolute;inset:auto 16px 16px;margin:auto;max-width:380px;background:rgba(31,20,28,.94);border-radius:16px;padding:16px 18px}#gr h2{margin:0;font-size:24px;line-height:1.2}#gr p{margin:6px 0 0;font-size:calc(15px*var(--k));line-height:1.5}#gr .go{margin-top:12px}#gr .go{gap:8px}#gr .go button{padding:0 6px;white-space:nowrap}#gr #again{background:var(--s1);color:#1f141c;font-weight:700}
 #msg{position:absolute;inset:auto 16px 20px;text-align:center;font-size:15px;color:#1f141c}
 </style>
 <main id="stage"><canvas id="gl" tabindex="0" aria-label="3D 火箭畫面，拖曳旋轉、雙指縮放"></canvas>
 <div id="top"><h1>星鏈發射模擬</h1><div id="row"><span id="clock" class="num">T−00:10</span><span id="evt">倒數</span></div><p id="txt">載入 3D 引擎中。</p></div>
 <div id="veh" role="group" aria-label="選擇火箭"><button data-v="falcon">Falcon 9</button><button data-v="starship">Starship</button></div>
-<span class="tag" id="tg1">第一節</span><span class="tag" id="tg2">第二節</span><button id="orbB">軌道星空</button><button id="try" hidden>親手夾取</button><button id="nrB" aria-pressed="false">解說 關</button><div id="nr" hidden role="status"><h2 id="nq"></h2><p id="na"></p><div class="go"><button id="nGo">繼續</button><button id="nOff">關掉解說</button></div></div><div id="gr" hidden role="status"><h2 id="gt"></h2><p id="gd" class="num"></p><div class="go"><button id="again">再試一次</button><button id="rvB">檢討</button><button id="back">回到任務</button></div></div><div id="msg" hidden></div></main>
+<span class="tag" id="tg1">第一節</span><span class="tag" id="tg2">第二節</span><button id="orbB">軌道星空</button><button id="try" hidden>親手夾取</button><button id="nrB" aria-pressed="false">解說 關</button><div id="nr" hidden role="status"><h2 id="nq"></h2><p id="na"></p><p id="nw"></p><div class="go"><button id="nGo">繼續</button><button id="nSay">重唸</button><button id="nOff">關掉解說</button></div></div><div id="gr" hidden role="status"><h2 id="gt"></h2><p id="gd" class="num"></p><div class="go"><button id="again">再試一次</button><button id="rvB">檢討</button><button id="back">回到任務</button></div></div><div id="msg" hidden></div></main>
 <style>
 #panel{flex:none;padding:10px 16px max(10px,env(safe-area-inset-bottom));width:100%}
 #panel>*{max-width:1100px;margin-inline:auto}
@@ -590,13 +590,14 @@ function drawTL() {
   tx.fillStyle = 'rgba(31,20,28,.45)'; tx.fillRect(x, 0, tl.width - x, tl.height); tx.fillStyle = '#fbeee8'; tx.fillRect(clamp(x - 1.5 * d, 0, tl.width - 3 * d), 0, 3 * d, tl.height);
   tl.setAttribute('aria-valuenow', Math.round(T)); tl.setAttribute('aria-valuetext', $('clock').textContent + ' ' + $('evt').textContent);
 }
-var cardH = 0, nar = false, whyM = null, whyL = []; try { nar = localStorage.getItem('starnar') === '1'; } catch (e) {}
-function whyHide() { if ($('nr').hidden) return; $('nr').hidden = true; cardH = 0; $('stage').classList.remove('nar'); if (window.speechSynthesis) try { speechSynthesis.cancel(); } catch (e) {} }
-function whySet(v) { nar = v; $('nrB').setAttribute('aria-pressed', v); $('nrB').textContent = '解說 ' + (v ? '開' : '關'); try { localStorage.setItem('starnar', v ? '1' : '0'); } catch (e) {} }
+var cardH = 0, nar = 0, whyM = null, whyL = []; try { nar = +localStorage.getItem('starnar') || 0; } catch (e) {}
+function whyHide() { if ($('nr').hidden) return; $('nr').hidden = true; cardH = 0; $('stage').classList.remove('nar'); sayStop(); }
+function whySet(v) { nar = v; $('nrB').setAttribute('aria-pressed', !!v); $('nrB').textContent = '解說 ' + ['關', '語音', '文字'][v]; $('nSay').style.display = v === 2 ? 'none' : ''; try { localStorage.setItem('starnar', v); } catch (e) {} }
+function whySay(tap) { $('nw').textContent = ''; say($('nq').textContent + $('na').textContent, 1.05, function () { if (!$('nr').hidden) $('nw').textContent = SS ? '手機沒有唸出來。點「重唸」再試，並確認音量有開、沒有切到靜音。' : '這個瀏覽器不支援朗讀，請用 Safari 開啟。'; }, tap); }
 function whyAt(a, b) { // 播放經過關鍵時刻：停下來說明原因
-  if (!nar) return 0; if (whyM !== M) { whyM = M; whyL = whyList(M); } for (var i = 0; i < whyL.length; i++) { var w = whyL[i]; if (w.t > a && w.t <= b) { T = w.t; setPlay(false); $('nq').textContent = w.q; $('na').textContent = w.a; $('nr').hidden = false; $('stage').classList.add('nar'); cardH = $('nr').offsetHeight; if (son) say(w.q + w.a, 1.05); return 1; } } return 0;
+  if (!nar) return 0; if (whyM !== M) { whyM = M; whyL = whyList(M); } for (var i = 0; i < whyL.length; i++) { var w = whyL[i]; if (w.t > a && w.t <= b) { T = w.t; setPlay(false); $('nq').textContent = w.q; $('na').textContent = w.a; $('nr').hidden = false; $('stage').classList.add('nar'); cardH = $('nr').offsetHeight; $('nw').textContent = ''; if (nar === 1) whySay(); return 1; } } return 0;
 }
-whySet(nar); $('nrB').addEventListener('click', function () { whySet(!nar); }); $('nGo').addEventListener('click', function () { curRate = 1; setPlay(true); }); $('nOff').addEventListener('click', function () { whySet(false); curRate = 1; setPlay(true); });
+whySet(nar); $('nrB').addEventListener('click', function () { whySet((nar + 1) % 3); if (nar === 1) say('語音解說已開啟', 1.05, null, true); else sayStop(); }); $('nSay').addEventListener('click', function () { whySay(true); }); addEventListener('click', function () { if (nar === 1 || son || sWant) sayOpen(); }); $('nGo').addEventListener('click', function () { curRate = 1; setPlay(true); }); $('nOff').addEventListener('click', function () { whySet(0); curRate = 1; setPlay(true); });
 function setPlay(v) { playing = v; if (v) whyHide(); $('pp').setAttribute('d', v ? 'M6 5h4v14H6zM14 5h4v14h-4z' : 'M7 5l12 7-12 7z'); }
 function seek(t) { whyHide(); T = clamp(t, -10, M.end); curRate = 1; }
 function jump(s) { var l = M.ev.map(function (e) { return e.t - 2; }), i; if (s > 0) { for (i = 0; i < l.length; i++) if (l[i] > T + .5) return seek(l[i]); seek(M.end); } else { for (i = l.length - 1; i >= 0; i--) if (l[i] < T - 3) return seek(l[i]); seek(-10); } }
@@ -649,7 +650,7 @@ function mkAudio(c) {
 }
 
 var ac = null, au = null, son = false, sLast = null, cueM = null, cues = [], sWant = false; try { sWant = localStorage.getItem('starsnd') === '1'; } catch (e) {}
-var hush = function () { if (au) au.set({ eng: 0, crack: 0, wind: 0, wf: 600 }, .06); if (window.speechSynthesis) try { speechSynthesis.cancel(); } catch (e) {} };
+var hush = function () { if (au) au.set({ eng: 0, crack: 0, wind: 0, wf: 600 }, .06); sayStop(); };
 function setSnd(v) {
   son = v; sWant = false; try { localStorage.setItem('starsnd', v ? '1' : '0'); } catch (e) {} $('wv').setAttribute('d', v ? 'M16 9q2 3 0 6M18.5 6q4.500 6 0 12' : 'M16 8l5 8M21 8l-5 8'); $('snd').setAttribute('aria-pressed', v); if (!v) return hush();
   try { if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); au = mkAudio(ac); } ac.resume(); } catch (e) {}
@@ -657,7 +658,18 @@ function setSnd(v) {
 $('snd').addEventListener('click', function (e) { setSnd(!son); e.stopPropagation(); });
 addEventListener('click', function () { if (sWant) setSnd(true); else if (son && ac && ac.state !== 'running') ac.resume(); }); // 上次有開聲音：第一次點畫面就恢復
 document.addEventListener('visibilitychange', function () { if (!ac) return; if (document.hidden) { hush(); ac.suspend(); } else if (son) ac.resume(); });
-function say(x, rt) { if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) return; try { speechSynthesis.cancel(); var w = new SpeechSynthesisUtterance(x); w.lang = 'zh-TW'; w.rate = rt || 1.25; w.volume = .9; speechSynthesis.speak(w); } catch (e) {} }
+var SS = window.speechSynthesis && window.SpeechSynthesisUtterance ? speechSynthesis : null, sayU = null, sayT = 0, sayOk = false, sayRan = false, vz = null;
+function pickV() { if (!SS) return; var L = SS.getVoices().filter(function (v) { return /^(zh|cmn)/i.test(v.lang); }), f = function (q) { return L.filter(function (v) { return q.test(v.lang.replace('_', '-')); })[0]; }; vz = f(/TW|Hant(?!-HK)/i) || f(/CN|Hans/i) || L[0] || null; }
+if (SS) { pickV(); if (SS.addEventListener) SS.addEventListener('voiceschanged', pickV); }
+function sayStop() { clearTimeout(sayT); sayU = null; if (SS && (SS.speaking || SS.pending)) try { SS.cancel(); } catch (e) {} }
+function sayOpen() { // iOS：第一次朗讀必須在手指點擊當下觸發，之後才能自動唸
+  if (!SS || sayOk) return; sayOk = true; try { var u = new SpeechSynthesisUtterance(' '); u.volume = 0; u.lang = 'zh-TW'; sayU = u; SS.speak(u); } catch (e) {}
+}
+function say(x, rt, fail, tap) { // tap：在手指點擊當下呼叫，必須立刻 speak
+  if (!SS) { if (fail) fail(); return; } var busy = SS.speaking || SS.pending; sayStop(); if (!vz) pickV();
+  var u = new SpeechSynthesisUtterance(x), go = function () { try { if (SS.paused) SS.resume(); SS.speak(u); } catch (e) {} }, ok = false; u.lang = vz ? vz.lang.replace('_', '-') : 'zh-TW'; if (vz) u.voice = vz; u.rate = rt || 1.25; u.volume = 1; u.onstart = function () { ok = sayOk = sayRan = true; }; sayU = u; // 留著參照，避免唸到一半被回收
+  if (tap) sayOk = true; if (busy && (sayRan || !tap)) sayT = setTimeout(go, 90); else { go(); if (tap || fail) sayT = setTimeout(function () { if (ok || sayU !== u) return; try { SS.cancel(); } catch (e) {} sayT = setTimeout(go, 90); }, 800); } if (fail) setTimeout(function () { if (!ok && sayU === u) fail(); }, 2600);
+}
 function cueList() { // 到時間就響一次的聲音
   var L = [], E = {}, m1 = function (a) { for (var i = 1; i < a.length; i++) if (a[i - 1][9] > 1 && a[i][9] <= 1 && a[i][2] < 40000 && a[i][0] > M.sep) return a[i]; }, on = function (t, f) { if (t) L.push([t, f]); }; M.ev.forEach(function (e) { E[e.k] = e.t; });
   for (var i = 10; i > 0; i--) (function (n) { on(-n, function () { au.beep(); if (curRate < 1.4 && n < 10) say('' + n); }); })(i); on(.01, function () { au.beep(1); if (curRate < 1.4) say('升空'); });
